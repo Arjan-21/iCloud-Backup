@@ -7,7 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Automatically include new photo albums while retaining stable-ID exclusions, with Select all and Select none controls.
+- Choose personal/shared photo albums by stable ID, with explicit all/new-albums and unfiled options; preserve deselected local files.
+- Optionally combine matching personal/shared photo layouts inside the configured destination’s photos folder, keeping per-library ownership separate.
+- Independent per-library album, year and year/month photo layouts with standalone copies.
+- Saved-settings photo previews and manifest-owned reconciliation in isolated output roots.
+- An explicit filename-conflict policy preserving original names by default.
+
+### Fixed
+- Avoid automatic ADP service requests when opening account settings.
+- Validate authentication without requiring Drive access so Photos can continue independently.
+- Allow explicitly selected shared Drive folders and report actual access denials.
+- Keep response bodies and signed URLs out of backup error diagnostics.
+
+
 ### Changed
+- Store new separated photo layouts under photos/personal and photos/shared-… instead of the temporary dev photos-v2 root.
 - Use English as the default/fallback UI and log language; legacy `de` selects English.
 - Replace upstream publishing with checked fork releases and explicit PR dev builds on GHCR.
 - Reset the Build label on new commits; clean merged PR dev images, tags and prereleases.

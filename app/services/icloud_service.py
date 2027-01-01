@@ -478,7 +478,7 @@ def _fetch_cloudkit_owner(api) -> str | None:
             return None
         zones = resp.json().get("zones", [])
     except Exception as exc:
-        log.debug(t("icloud.cloudkit_changes_failed"), exc)
+        log.debug(t("icloud.cloudkit_changes_failed"), type(exc).__name__)
         return None
 
     # Look for the default zone or any non-deleted zone with an ownerRecordName
@@ -555,6 +555,7 @@ def _drive_folders(apple_id: str, api: PyiCloudService) -> list[dict]:
                 "type": "folder" if node.type == "folder" else "file",
                 "size": getattr(node, "size", None),
                 "shared_not_owned": shared_not_owned,
+                "ownership_unknown": shared_not_owned and not bool(user_record),
             }
         )
 
@@ -615,8 +616,8 @@ def check_connection(apple_id: str) -> dict:
     """Check whether the iCloud session for *apple_id* is still valid.
 
     Attempts to reconnect using saved session tokens and performs a
-    lightweight API call (listing Drive root) to verify the session
-    actually works.
+    token validation to verify authentication without requesting
+    ADP-protected service access.
 
     Returns a dict with:
         - valid: bool – whether the session is usable
@@ -630,14 +631,6 @@ def check_connection(apple_id: str) -> dict:
         # Probe existing cookies without replacing the pending challenge or
         # sending another code. Apple may already have completed the session.
         if pending._refresh_verified_session():
-            try:
-                pending.drive.dir()
-            except Exception:
-                return {
-                    "valid": False,
-                    "message": t("icloud.confirmed_drive_failed"),
-                    "requires_2fa": False,
-                }
             return {
                 "valid": True,
                 "message": t("icloud.connection_active"),
@@ -700,17 +693,9 @@ def check_connection(apple_id: str) -> dict:
             "requires_2fa": True,
         }
 
-    # Verify the session with a lightweight API call
-    try:
-        api.drive.dir()
-    except Exception as exc:
-        log.warning(t("icloud.check_drive_failed"), apple_id, exc)
-        return {
-            "valid": False,
-            "message": t("icloud.session_invalid_drive", exc=exc),
-            "requires_2fa": False,
-        }
-
+    # Authentication and ADP service access are separate. The constructor
+    # validates the Apple session; probing Drive here would request PCS access
+    # and wrongly block Photos when only Drive is unavailable.
     _sessions[apple_id] = api
     return {
         "valid": True,

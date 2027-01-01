@@ -58,6 +58,44 @@ async def create_or_update_backup_config(apple_id: str, data: BackupConfigCreate
     return cfg
 
 
+@router.post("/photos-preview/{apple_id}")
+async def preview_photos(apple_id: str):
+    """Scan saved photo settings without downloading or changing local files."""
+    account = config_store.get_account(apple_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail=t("api.backup.account_not_found"))
+    if account["status"] != "authenticated":
+        raise HTTPException(status_code=400, detail=t("api.backup.not_authenticated"))
+    cfg = config_store.get_backup_config(apple_id)
+    if not cfg or not cfg.get("backup_photos"):
+        raise HTTPException(status_code=400, detail=t("api.backup.no_config"))
+
+    def scan(api):
+        return backup_service.run_photos_backup(
+            apple_id, cfg.get("destination") or apple_id.replace("@", "_at_").replace(".", "_"),
+            include_family=cfg.get("photos_include_family", False),
+            shared_library_id=cfg.get("shared_library_id"),
+            photos_personal_layout=cfg.get("photos_personal_layout", "legacy"),
+            photos_shared_layout=cfg.get("photos_shared_layout", "legacy"),
+            photos_collision_policy=cfg.get("photos_collision_policy", "error"),
+            photos_combine_libraries=cfg.get("photos_combine_libraries", False),
+            photos_personal_album_ids=cfg.get("photos_personal_album_ids", None),
+            photos_personal_excluded_album_ids=cfg.get("photos_personal_excluded_album_ids", []),
+            photos_shared_album_ids=cfg.get("photos_shared_album_ids", None),
+            photos_shared_excluded_album_ids=cfg.get("photos_shared_excluded_album_ids", []),
+            photos_personal_unfiled=cfg.get("photos_personal_unfiled", True),
+            photos_shared_unfiled=cfg.get("photos_shared_unfiled", True),
+            excludes=cfg.get("exclusions"), dry_run=True, api_override=api,
+        )
+
+    try:
+        result = await asyncio.to_thread(icloud_service._read_session_query, apple_id, scan)
+        return {**result, "dry_run": True}
+    except Exception as exc:
+        log.warning(t("icloud.photo_libs_error"), apple_id, type(exc).__name__)
+        raise HTTPException(status_code=503, detail=t("api.accounts.photo_libraries_unavailable")) from None
+
+
 @router.post("/run/{apple_id}", response_model=BackupTriggerResponse)
 async def trigger_backup(apple_id: str):
     """Manually trigger a backup for the given account."""
@@ -110,6 +148,16 @@ async def trigger_backup(apple_id: str):
                 drive_folders=folders,
                 photos_include_family=cfg.get("photos_include_family", False),
                 shared_library_id=cfg.get("shared_library_id"),
+                photos_personal_layout=cfg.get("photos_personal_layout", "legacy"),
+                photos_shared_layout=cfg.get("photos_shared_layout", "legacy"),
+                photos_collision_policy=cfg.get("photos_collision_policy", "error"),
+                photos_combine_libraries=cfg.get("photos_combine_libraries", False),
+                photos_personal_album_ids=cfg.get("photos_personal_album_ids", None),
+                photos_personal_excluded_album_ids=cfg.get("photos_personal_excluded_album_ids", []),
+                photos_shared_album_ids=cfg.get("photos_shared_album_ids", None),
+                photos_shared_excluded_album_ids=cfg.get("photos_shared_excluded_album_ids", []),
+                photos_personal_unfiled=cfg.get("photos_personal_unfiled", True),
+                photos_shared_unfiled=cfg.get("photos_shared_unfiled", True),
                 destination=cfg.get("destination", ""),
                 exclusions=cfg.get("exclusions"),
                 config_id=apple_id,
@@ -207,6 +255,16 @@ async def trigger_all_backups():
                     drive_folders=folders,
                     photos_include_family=cfg.get("photos_include_family", False),
                     shared_library_id=cfg.get("shared_library_id"),
+                    photos_personal_layout=cfg.get("photos_personal_layout", "legacy"),
+                    photos_shared_layout=cfg.get("photos_shared_layout", "legacy"),
+                    photos_collision_policy=cfg.get("photos_collision_policy", "error"),
+                    photos_combine_libraries=cfg.get("photos_combine_libraries", False),
+                    photos_personal_album_ids=cfg.get("photos_personal_album_ids", None),
+                    photos_personal_excluded_album_ids=cfg.get("photos_personal_excluded_album_ids", []),
+                    photos_shared_album_ids=cfg.get("photos_shared_album_ids", None),
+                    photos_shared_excluded_album_ids=cfg.get("photos_shared_excluded_album_ids", []),
+                    photos_personal_unfiled=cfg.get("photos_personal_unfiled", True),
+                    photos_shared_unfiled=cfg.get("photos_shared_unfiled", True),
                     destination=cfg.get("destination", ""),
                     exclusions=cfg.get("exclusions"),
                     config_id=apple_id,

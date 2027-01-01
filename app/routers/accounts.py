@@ -1,5 +1,7 @@
 """API routes for iCloud account management."""
 
+from typing import Literal
+
 import asyncio
 import logging
 
@@ -209,7 +211,7 @@ async def check_connection(apple_id: str):
     if account is None:
         raise HTTPException(status_code=404, detail=t("api.accounts.not_found"))
 
-    result = icloud_service.check_connection(apple_id)
+    result = await asyncio.to_thread(icloud_service.check_connection, apple_id)
 
     if result["valid"]:
         config_store.update_account_status(
@@ -297,7 +299,7 @@ async def get_drive_folders(apple_id: str):
     try:
         return await asyncio.to_thread(icloud_service.get_drive_folders, apple_id)
     except Exception as exc:
-        log.error(t("icloud.drive_folders_error"), apple_id, exc)
+        log.error(t("icloud.drive_folders_error"), apple_id, type(exc).__name__)
         raise HTTPException(
             status_code=503, detail=t("api.accounts.drive_folders_unavailable"),
         ) from exc
@@ -315,7 +317,7 @@ async def get_photo_libraries(apple_id: str):
     try:
         libraries = await asyncio.to_thread(icloud_service.get_photo_libraries, apple_id)
     except Exception as exc:
-        log.error(t("icloud.photo_libs_error"), apple_id, exc)
+        log.error(t("icloud.photo_libs_error"), apple_id, type(exc).__name__)
         raise HTTPException(
             status_code=503, detail=t("api.accounts.photo_libraries_unavailable"),
         ) from exc
@@ -327,3 +329,25 @@ async def get_photo_libraries(apple_id: str):
             lib["claimed_by"] = claimed_by  # None or the apple_id that already backs it up
 
     return libraries
+
+
+@router.get("/{apple_id}/photo-albums")
+async def get_photo_albums(apple_id: str, library: Literal["primary", "shared"] = "primary", shared_library_id: str | None = None):
+    account = config_store.get_account(apple_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail=t("api.accounts.not_found"))
+    if account["status"] != "authenticated":
+        raise HTTPException(status_code=400, detail=t("api.accounts.not_authenticated"))
+    def query(api):
+        from app.services import backup_service, photo_layout
+        from pyicloud.services.photos.service import PhotoAlbumFolder
+        photos = api.photos
+        source = photos._get_root_library() if library == "primary" else backup_service._open_shared_photo_library(photos, shared_library_id, apple_id)
+        return [{"id": str(album.id), "name": album.name, "path": str(path)}
+                for album, path in photo_layout.album_inventory(source, library == "shared")
+                if not isinstance(album, PhotoAlbumFolder)]
+    try:
+        return await asyncio.to_thread(icloud_service._read_session_query, apple_id, query)
+    except Exception as exc:
+        log.warning(t("icloud.photo_libs_error"), apple_id, type(exc).__name__)
+        raise HTTPException(status_code=503, detail=t("backup.selected_albums_unavailable")) from None

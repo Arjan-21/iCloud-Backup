@@ -184,9 +184,9 @@ def test_describe_and_short_error():
     assert "PyiCloudServiceUnavailable" in text
     assert "PyiCloudAPIResponseException" in text
     assert "503" in text
-    assert "/database/1/query" in text
+    assert "/database/1/query" not in text
     assert "dsid" not in text and "clientId" not in text
-    assert text.count("X") == 100
+    assert "X" not in text
     short = bs._short_icloud_error(exc)
     assert short == "HTTP 503 Service Unavailable"
     assert len(bs._short_icloud_error(ConnectionError("y" * 500))) <= 120
@@ -283,7 +283,7 @@ def test_short_error_for_connection_and_gone():
     )
     gone = PyiCloudEndpointGoneException("p1-photos.icloud.com/database/1/query")
     short = bs._short_icloud_error(gone)
-    assert short.startswith("HTTP 410 Apple no longer serves p1-photos.icloud.com")
+    assert short == "HTTP 410 Gone"
     assert len(short) <= 120
     assert "code=410" in bs._describe_icloud_error(gone)
 

@@ -14,7 +14,6 @@ from datetime import datetime, timedelta
 from fnmatch import fnmatch
 from pathlib import Path
 from shutil import copyfileobj
-from urllib.parse import urlsplit
 
 from pyicloud.exceptions import (
     PyiCloud2FARequiredException,
@@ -765,22 +764,11 @@ def sync_drive_folder(
     try:
         folder_node = api.drive[folder_name]
     except (KeyError, Exception) as exc:
-        log.error(t("backup.folder_not_found"), folder_name, exc)
+        log.error(t("backup.folder_not_found"), folder_name, type(exc).__name__)
         return {**stats, "errors": 1}
 
-    # Skip folders shared *with* this user by another Apple-ID.
-    share_id = folder_node.data.get("shareID")
-    if isinstance(share_id, dict):
-        owner = share_id.get("zoneID", {}).get("ownerRecordName", "")
-        if owner:
-            user_record = icloud_service.get_user_record(apple_id)
-            if not user_record or owner != user_record:
-                log.warning(
-                    t("backup.folder_foreign_share"),
-                    folder_name,
-                )
-                return stats
-
+    # Ownership metadata does not prove access denial. Try the explicitly
+    # selected folder and let Apple's actual listing/download response decide.
     dest = destination_path / folder_name
     dest.mkdir(parents=True, exist_ok=True)
 
@@ -878,7 +866,7 @@ def sync_drive_folder(
             log.info(t("backup.downloaded"), rel_path)
             stats["downloaded"] += 1
         except Exception as exc:
-            log.error(t("backup.download_error"), rel_path, exc)
+            log.error(t("backup.download_error"), rel_path, type(exc).__name__)
             _drivewsid = node.data.get("drivewsid", "")
             if _drivewsid.startswith("FILE_IN_SHARED_FOLDER"):
                 log.warning(
@@ -935,8 +923,8 @@ def _resolve_drive_folders(apple_id: str, folders: list[str]) -> list[str]:
     """Resolve the ``__ALL__`` marker to every top-level Drive folder.
 
     Folders shared *with* this user by another Apple-ID
-    (``shared_not_owned``) are excluded because Apple's download API
-    cannot access files in another user's zone.
+    (``shared_not_owned``) are excluded to preserve the existing ALL selection on upgrades. Shared folders can
+    be selected explicitly in simple or advanced mode.
     """
     if "__ALL__" not in folders:
         return folders
@@ -1014,7 +1002,7 @@ def _photo_date(photo) -> datetime | None:
     """Extract the best available date from a photo asset."""
     for attr in ("asset_date", "created", "added_date"):
         dt = getattr(photo, attr, None)
-        if dt is not None:
+        if isinstance(dt, datetime):
             return dt
     return None
 
@@ -1053,7 +1041,7 @@ def _download_photo(photo, local_path: Path, stats: dict) -> None:
             return
         url = version_info["url"]
     except Exception as exc:
-        log.error(t("backup.version_fetch_error"), fname, exc)
+        log.error(t("backup.version_fetch_error"), fname, type(exc).__name__)
         stats["errors"] += 1
         return
 
@@ -1063,7 +1051,7 @@ def _download_photo(photo, local_path: Path, stats: dict) -> None:
         response = photo._service.session.get(url, stream=True)
         response.raise_for_status()
     except Exception as exc:
-        log.error(t("backup.download_error_for"), fname, exc)
+        log.error(t("backup.download_error_for"), fname, type(exc).__name__)
         stats["errors"] += 1
         if response is not None:
             response.close()
@@ -1077,7 +1065,7 @@ def _download_photo(photo, local_path: Path, stats: dict) -> None:
                     fh.write(chunk)
         tmp_path.rename(local_path)
     except Exception as exc:
-        log.error(t("backup.write_error_for"), local_path.name, exc)
+        log.error(t("backup.write_error_for"), local_path.name, type(exc).__name__)
         if tmp_path.exists():
             tmp_path.unlink()
         stats["errors"] += 1
@@ -1121,7 +1109,8 @@ def _process_photo(photo, dest_path: Path, excludes: list[str] | None,
         sub = dest_path / f"{dt:%Y}" / f"{dt:%m}" / f"{dt:%d}"
     else:
         sub = dest_path / "unknown_date"
-    sub.mkdir(parents=True, exist_ok=True)
+    if not dry_run:
+        sub.mkdir(parents=True, exist_ok=True)
 
     local_path = sub / filename
 
@@ -1257,6 +1246,8 @@ def _backup_photo_library(
                 else:
                     rel = f"unknown_date/{fname}"
                 remote_files.add(rel)
+                if dry_run and len(stats.setdefault("preview", [])) < 100:
+                    stats["preview"].append(str((dest_dir / rel).relative_to(settings.backup_path)))
             if processed % 50 == 0:
                 gc.collect()
             if config_id is not None:
@@ -1280,7 +1271,7 @@ def _backup_photo_library(
     )
 
     # Save photo cache (only when no errors occurred)
-    if destination and not had_errors and photo_cache:
+    if destination and not dry_run and not had_errors and photo_cache:
         _save_photo_cache(destination, label, photo_cache)
         new_entries = len(photo_cache) - cache_size_before
         if new_entries > 0:
@@ -1309,29 +1300,24 @@ def _iter_cause_chain(exc: BaseException):
         cur = cur.__cause__
 
 
-def _describe_icloud_error(exc: BaseException, max_body: int = 1000) -> str:
-    """Describe *exc* including its ``__cause__`` chain.
+def _safe_error_text(value) -> str:
+    text = re.sub(r"https?://[^\s]+", "[redacted-url]", str(value))
+    return re.sub(r"(?i)\b(password|token|cookies?|authorization|sessionid)\s*[=:]\s*[^,;\s]+",
+                  r"\1=[redacted]", text)
 
-    For pyicloud API response errors the reason, code and (if available) HTTP
-    status, URL path (without query string, which carries dsid/client ids)
-    and the truncated response body are reported.
-    """
+
+def _describe_icloud_error(exc: BaseException, max_body: int = 1000) -> str:
+    """Log error types/status only, never response bodies or signed URLs."""
     parts = []
     for cur in _iter_cause_chain(exc):
+        text = type(cur).__name__
         if isinstance(cur, PyiCloudAPIResponseException):
-            text = f"{type(cur).__name__}: reason={cur.reason!r}, code={cur.code!r}"
-            resp = getattr(cur, "response", None)
-            if resp is not None:
-                try:
-                    path = urlsplit(str(getattr(resp, "url", "") or "")).path
-                except ValueError:
-                    path = ""
-                body = str(getattr(resp, "text", "") or "")
-                if len(body) > max_body:
-                    body = body[:max_body] + "..."
-                text += f", http_status={getattr(resp, 'status_code', None)}, path={path}, body={body!r}"
+            text += f": code={cur.code!r}, reason={_safe_error_text(cur.reason)!r}"
+            response = getattr(cur, "response", None)
+            if response is not None:
+                text += f", http_status={getattr(response, 'status_code', None)}"
         else:
-            text = f"{type(cur).__name__}: {cur}"
+            text += ": " + _safe_error_text(cur)
         parts.append(text)
     return " <- ".join(parts)
 
@@ -1345,15 +1331,18 @@ def _short_icloud_error(exc: BaseException, max_len: int = 120) -> str:
             status = getattr(resp, "status_code", None) if resp is not None else None
             if status is None and isinstance(cur.code, int):
                 status = cur.code
-            reason = str(cur.reason or "").strip()
             if status is not None:
-                reason_phrase = str(getattr(resp, "reason", "") or "").strip() if resp is not None else ""
-                short = f"HTTP {status} {reason_phrase or reason}".strip()
+                from http import HTTPStatus
+                try:
+                    reason_phrase = HTTPStatus(status).phrase
+                except ValueError:
+                    reason_phrase = ""
+                short = f"HTTP {status} {reason_phrase}".strip()
             else:
-                short = reason or type(cur).__name__
+                short = _safe_error_text(cur.reason or type(cur).__name__)
             break
     if not short:
-        short = str(exc).strip() or type(exc).__name__
+        short = _safe_error_text(str(exc).strip() or type(exc).__name__)
     short = " ".join(short.split())
     return short if len(short) <= max_len else short[: max_len - 3] + "..."
 
@@ -1439,14 +1428,27 @@ def run_photos_backup(
     destination: str,
     include_family: bool = False,
     shared_library_id: str | None = None,
+    photos_personal_layout: str = "legacy",
+    photos_shared_layout: str = "legacy",
+    photos_collision_policy: str = "error",
+    photos_combine_libraries: bool = False,
+    photos_personal_album_ids: list[str] | None = None,
+    photos_personal_excluded_album_ids: list[str] | None = None,
+    photos_shared_album_ids: list[str] | None = None,
+    photos_shared_excluded_album_ids: list[str] | None = None,
+    photos_personal_unfiled: bool = True,
+    photos_shared_unfiled: bool = True,
     excludes: list[str] | None = None,
     dry_run: bool = False,
     config_id: str | None = None,
     sync_policy: str = SyncPolicy.KEEP,
     archive_base: Path | None = None,
     library_results: dict[str, dict] | None = None,
+    api_override=None,
 ) -> dict:
     """Back up each library independently, retaining completed results on retry."""
+    if photos_combine_libraries and photos_personal_layout != photos_shared_layout:
+        raise ValueError(t("backup.combine_requires_same_layout"))
     requested = [("primary", "Mediathek")]
     if include_family:
         requested.append(("shared", "Geteilte Mediathek"))
@@ -1457,7 +1459,7 @@ def run_photos_backup(
     }
     info: dict = {}
     try:
-        api = icloud_service.get_session(apple_id)
+        api = api_override if api_override is not None else icloud_service.get_session(apple_id)
         photos = _get_photos_service(api, apple_id, info) if api is not None else None
         if api is None:
             info = {"cause": t("icloud.no_session"), "detail": t("icloud.no_session")}
@@ -1482,14 +1484,33 @@ def run_photos_backup(
         else:
             log.info(t("backup.photos_shared_backup_start"), shared_library_id, apple_id)
         try:
-            album = photos.all if key == "primary" else _open_shared_photo_library(
-                photos, shared_library_id, apple_id,
-            ).all
-            processed, _ = _backup_photo_library(
-                api, album, dest_path / directory, directory,
-                excludes, stats, dry_run, config_id, sync_policy,
-                archive_root / "photos" / directory, destination=destination,
-            )
+            from app.services import photo_layout
+            layout = photos_personal_layout if key == "primary" else photos_shared_layout
+            library_id = "primary" if key == "primary" else str(shared_library_id)
+            if layout == "legacy" and not photos_combine_libraries:
+                album = photos.all if key == "primary" else _open_shared_photo_library(
+                    photos, shared_library_id, apple_id,
+                ).all
+                processed, _ = _backup_photo_library(
+                    api, album, dest_path / directory, directory,
+                    excludes, stats, dry_run, config_id, sync_policy,
+                    archive_root / "photos" / directory, destination=destination,
+                )
+                if not dry_run and not stats["errors"]:
+                    photo_layout.mark_legacy(destination, library_id)
+            else:
+                library = photos._get_root_library() if key == "primary" else _open_shared_photo_library(
+                    photos, shared_library_id, apple_id,
+                )
+                processed = photo_layout.backup(
+                    library, destination, library_id, "dates" if layout == "legacy" else layout, key != "primary", excludes,
+                    stats, dry_run, config_id, sync_policy, archive_root,
+                    collision_policy=photos_collision_policy,
+                    combined=photos_combine_libraries,
+                    selected_ids=photos_personal_album_ids if key == "primary" else photos_shared_album_ids,
+                    excluded_ids=photos_personal_excluded_album_ids if key == "primary" else photos_shared_excluded_album_ids,
+                    include_unfiled=photos_personal_unfiled if key == "primary" else photos_shared_unfiled,
+                )
             stats["processed"] = processed
             results[key] = stats
         except (BackupCancelled, *_AUTH_EXCEPTIONS):
@@ -2544,6 +2565,16 @@ def _run_backup_impl(
     drive_folders: list[str] | None = None,
     photos_include_family: bool = False,
     shared_library_id: str | None = None,
+    photos_personal_layout: str = "legacy",
+    photos_shared_layout: str = "legacy",
+    photos_collision_policy: str = "error",
+    photos_combine_libraries: bool = False,
+    photos_personal_album_ids: list[str] | None = None,
+    photos_personal_excluded_album_ids: list[str] | None = None,
+    photos_shared_album_ids: list[str] | None = None,
+    photos_shared_excluded_album_ids: list[str] | None = None,
+    photos_personal_unfiled: bool = True,
+    photos_shared_unfiled: bool = True,
     destination: str = "",
     exclusions: list[str] | None = None,
     dry_run: bool = False,
@@ -2604,6 +2635,16 @@ def _run_backup_impl(
                 apple_id, destination, photos_include_family,
             ), dict(
                 shared_library_id=shared_library_id,
+                photos_personal_layout=photos_personal_layout,
+                photos_shared_layout=photos_shared_layout,
+                photos_collision_policy=photos_collision_policy,
+                photos_combine_libraries=photos_combine_libraries,
+                photos_personal_album_ids=photos_personal_album_ids,
+                photos_personal_excluded_album_ids=photos_personal_excluded_album_ids,
+                photos_shared_album_ids=photos_shared_album_ids,
+                photos_shared_excluded_album_ids=photos_shared_excluded_album_ids,
+                photos_personal_unfiled=photos_personal_unfiled,
+                photos_shared_unfiled=photos_shared_unfiled,
                 excludes=exclusions, dry_run=dry_run, config_id=config_id,
                 sync_policy=photos_sync_policy,
                 archive_base=archive_base,

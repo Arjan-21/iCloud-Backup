@@ -51,7 +51,7 @@ tests/
 pyicloud distinguishes two auth modes:
 
 - **2FA (HSA2):** Modern Apple accounts use `services/apple_auth.py` and the
-  pinned pyicloud 2026.11.2 (calendar versioning). Login uses `pause_2fa=True`;
+  pinned pyicloud 2026.12.7 (calendar versioning). Login uses `pause_2fa=True`;
   automatic library delivery is disabled. `request_challenge("push" | "sms", phone_id)`
   requests only the selected channel, without automatic SMS fallback. Phone
   metadata may also be nested under `phoneNumberVerification`.
@@ -247,7 +247,9 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
   generated GitHub notes and do not rewrite the changelog.
 - Preserve existing backup paths during translation; path changes require a
   separate migration design and explicit user agreement.
-- Do not push or publish without the user's explicit instruction.
+- Push feature branches and open/update PRs by default; the user has authorized this.
+- Merging, creating tags/releases, dispatching publication workflows and applying
+  Build labels are reserved for the user. Do not perform those actions.
 
 ## Common Pitfalls
 
@@ -272,3 +274,28 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
 - **Special characters in folder names:** `#`, `%`, `?`, `&`, `+` in iCloud Drive folder or file names can cause 404 errors during download. `_open_drive_node()` provides fallback strategies, but renaming the folder is the safest fix.
 - **Health endpoint:** `/health` checks that `/backups`, `/config` and `/archive` are readable (in a worker thread with a 3 s timeout, reusing a still-pending check) and returns HTTP 503 otherwise. Keep it cheap: read at most one directory entry per path, never walk the tree.
 - **Notifications:** Only Pushover is supported. Configuration lives in `/config/config.yaml` (managed via the web UI under *Settings*), not in environment variables.
+
+## Photo layouts and ADP discovery
+
+- See `docs/ICLOUD-ACCESS.md` and `services/photo_layout.py`. Layouts default to
+  `legacy`; personal/shared `albums`, `years` and `months` use separate
+  subdirectories inside `photos`. Earlier dev `photos-v2` output is not migrated
+  automatically; never reuse that root’s ownership manifest for the new path.
+- Keep original filenames by default. Asset-ID suffixes require the explicit
+  collision-policy setting. Reconcile only manifest-owned files after a complete
+  scan; the first successful run after a layout switch is additive.
+- Page initialization must not contact Drive/Photos. Token validation must not
+  probe Drive or request ADP consent. Preserve copied discovery credentials.
+- Never infer service access from ownerRecordName or silently fall back from
+  missing shared album metadata. No Apple-file mutations are permitted.
+
+- Optional combined photo output requires matching layouts and uses photos within
+  the configured destination. Keep ownership and reconciliation separate per
+  library; never sweep the common root or rename legacy folders based on UI language.
+
+- Album layout selections use `None` for all/new albums and `[]` for none.
+  Automatic selection supports stable-ID exclusions and includes new albums.
+  Manual selection or any exclusions must never scan `library.all` or silently
+  include unfiled assets. Keep fixed selections fixed when upgrading; Select all
+  clears exclusions and opts into automatic new albums. Missing selected IDs fail closed. Preserve deselected local files
+  even on later delete/archive runs; date layouts remain full-library.

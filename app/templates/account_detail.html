@@ -110,6 +110,11 @@
                             <p class="text-muted small mb-3">
                                 {{ t('tpl.account.drive_pick_folders') }}
                             </p>
+                            <button type="button" class="btn btn-sm btn-outline-primary mb-2"
+                                    @click="loadDriveFolders()" :disabled="driveFoldersLoading">
+                                {{ t('tpl.account.load_drive') }}
+                            </button>
+                            <div class="form-text mb-2">{{ t('tpl.account.adp_explicit') }}</div>
                             <div x-show="driveFoldersLoading" class="text-center py-3">
                                 <div class="spinner-border spinner-border-sm"></div>
                                 <span class="ms-2">{{ t('tpl.account.folders_loading') }}</span>
@@ -137,22 +142,23 @@
                                 </div>
                                 <template x-for="folder in driveFolders" :key="folder.name">
                                     <div class="form-check mb-2"
-                                         :class="{ 'opacity-50': selectAllDrive || folder.shared_not_owned }">
+                                         :class="{ 'opacity-50': selectAllDrive }">
                                         <input class="form-check-input" type="checkbox"
                                                :id="'folder-' + folder.name"
                                                :value="folder.name"
-                                               :checked="!folder.shared_not_owned && (selectAllDrive || selectedFolders.includes(folder.name))"
-                                               :disabled="selectAllDrive || folder.shared_not_owned"
+                                               :checked="(selectAllDrive && !folder.shared_not_owned) || selectedFolders.includes(folder.name)"
+                                               :disabled="selectAllDrive"
                                                @change="toggleFolder(folder.name)">
                                         <label class="form-check-label" :for="'folder-' + folder.name">
                                             <i class="bi me-1"
                                                :class="folder.shared_not_owned ? 'bi-folder-symlink text-muted' : (folder.type === 'folder' ? 'bi-folder-fill text-warning' : 'bi-file-earmark')"></i>
                                             <span x-text="folder.name"></span>
-                                            <span x-show="folder.shared_not_owned"
+                                            <span x-show="folder.shared_not_owned && !folder.ownership_unknown"
                                                   class="badge bg-secondary ms-1"
                                                   title="{{ t('tpl.account.shared_foreign_hint') }}">
                                                 {{ t('tpl.account.shared_foreign') }}
                                             </span>
+                                            <span x-show="folder.ownership_unknown" class="badge bg-secondary ms-1">{{ t('tpl.account.shared_unknown') }}</span>
                                         </label>
                                     </div>
                                 </template>
@@ -206,6 +212,11 @@
                         </h5>
                     </div>
                     <div class="card-body">
+                        <button type="button" class="btn btn-sm btn-outline-primary mb-2"
+                                @click="loadPhotoLibraries()" :disabled="photoLibrariesLoading">
+                            {{ t('tpl.account.load_photos') }}
+                        </button>
+                        <div class="form-text mb-3">{{ t('tpl.account.adp_explicit') }}</div>
                         <!-- Shared / Family Library -->
                         <template x-if="sharedLibrary">
                             <div class="mb-3">
@@ -252,6 +263,94 @@
                             </div>
                         </template>
 
+                        <div class="mb-3">
+                            <label for="personalLayout" class="form-label">{{ t('tpl.account.personal_layout') }}</label>
+                            <select id="personalLayout" class="form-select" x-model="config.photos_personal_layout">
+                                <option value="legacy">{{ t('tpl.account.layout_legacy') }}</option>
+                                <option value="albums">{{ t('tpl.account.layout_albums') }}</option>
+                                <option value="years">{{ t('tpl.account.layout_years') }}</option>
+                                <option value="months">{{ t('tpl.account.layout_months') }}</option>
+                            </select>
+                            <label for="sharedLayout" class="form-label mt-2">{{ t('tpl.account.shared_layout') }}</label>
+                            <select id="sharedLayout" class="form-select" x-model="config.photos_shared_layout">
+                                <option value="legacy">{{ t('tpl.account.layout_legacy') }}</option>
+                                <option value="albums">{{ t('tpl.account.layout_albums') }}</option>
+                                <option value="years">{{ t('tpl.account.layout_years') }}</option>
+                                <option value="months">{{ t('tpl.account.layout_months') }}</option>
+                            </select>
+                            <div class="border rounded p-2 mt-3" x-show="config.photos_personal_layout === 'albums'">
+                                <strong>{{ t('tpl.account.personal_albums') }}</strong>
+                                <div class="small mt-2" x-show="config.photos_personal_album_ids === null">{{ t('tpl.account.auto_photo_albums') }}</div>
+                                <div class="small mt-2" x-show="config.photos_personal_album_ids !== null">{{ t('tpl.account.manual_photo_albums') }}</div>
+                                <div class="mt-2">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" @click="selectAllPhotoAlbums('primary')">{{ t('tpl.account.select_all_albums') }}</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary ms-1" @click="selectNoPhotoAlbums('primary')">{{ t('tpl.account.select_no_albums') }}</button>
+                                </div>
+                                <div class="form-check" x-show="config.photos_personal_album_ids === null && config.photos_personal_excluded_album_ids.length === 0">
+                                    <input id="unfiled-primary" type="checkbox" class="form-check-input" x-model="config.photos_personal_unfiled">
+                                    <label for="unfiled-primary">{{ t('tpl.account.include_unfiled') }}</label>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary my-2" @click="loadPhotoAlbums('primary')" :disabled="albumLoading.primary">
+                                    {{ t('tpl.account.load_albums') }}
+                                </button>
+                                <div class="form-text">{{ t('tpl.account.album_selection_hint') }}</div>
+                                <div class="text-warning small" x-text="albumErrors.primary"></div>
+                                <template x-if="albumLists.primary.length > 0">
+                                    <div>
+                                        <template x-for="album in albumLists.primary" :key="album.id">
+                                            <label class="d-block mt-1">
+                                                <input type="checkbox" class="form-check-input me-1" :checked="isPhotoAlbumSelected('primary', album.id)" @change="setPhotoAlbumSelected('primary', album.id, $event.target.checked)">
+                                                <span x-text="album.path"></span>
+                                            </label>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
+                            <div class="border rounded p-2 mt-3" x-show="config.photos_shared_layout === 'albums'">
+                                <strong>{{ t('tpl.account.shared_albums') }}</strong>
+                                <div class="small mt-2" x-show="config.photos_shared_album_ids === null">{{ t('tpl.account.auto_photo_albums') }}</div>
+                                <div class="small mt-2" x-show="config.photos_shared_album_ids !== null">{{ t('tpl.account.manual_photo_albums') }}</div>
+                                <div class="mt-2">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" @click="selectAllPhotoAlbums('shared')">{{ t('tpl.account.select_all_albums') }}</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary ms-1" @click="selectNoPhotoAlbums('shared')">{{ t('tpl.account.select_no_albums') }}</button>
+                                </div>
+                                <div class="form-check" x-show="config.photos_shared_album_ids === null && config.photos_shared_excluded_album_ids.length === 0">
+                                    <input id="unfiled-shared" type="checkbox" class="form-check-input" x-model="config.photos_shared_unfiled">
+                                    <label for="unfiled-shared">{{ t('tpl.account.include_unfiled') }}</label>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary my-2" @click="loadPhotoAlbums('shared')" :disabled="albumLoading.shared">
+                                    {{ t('tpl.account.load_albums') }}
+                                </button>
+                                <div class="form-text">{{ t('tpl.account.album_selection_hint') }}</div>
+                                <div class="text-warning small" x-text="albumErrors.shared"></div>
+                                <template x-if="albumLists.shared.length > 0">
+                                    <div>
+                                        <template x-for="album in albumLists.shared" :key="album.id">
+                                            <label class="d-block mt-1">
+                                                <input type="checkbox" class="form-check-input me-1" :checked="isPhotoAlbumSelected('shared', album.id)" @change="setPhotoAlbumSelected('shared', album.id, $event.target.checked)">
+                                                <span x-text="album.path"></span>
+                                            </label>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
+                            <div class="form-check mt-3">
+                                <input id="combinePhotos" class="form-check-input" type="checkbox" x-model="config.photos_combine_libraries">
+                                <label for="combinePhotos" class="form-check-label">{{ t('tpl.account.combine_photos') }}</label>
+                            </div>
+                            <div class="form-text">{{ t('tpl.account.combine_hint') }}</div>
+                            <div class="text-warning small" x-show="config.photos_combine_libraries && config.photos_personal_layout !== config.photos_shared_layout">{{ t('backup.combine_requires_same_layout') }}</div>
+                            <label for="photoCollisions" class="form-label mt-2">{{ t('tpl.account.layout_collisions') }}</label>
+                            <select id="photoCollisions" class="form-select" x-model="config.photos_collision_policy">
+                                <option value="error">{{ t('tpl.account.collision_error') }}</option>
+                                <option value="suffix">{{ t('tpl.account.collision_suffix') }}</option>
+                            </select>
+                            <div class="form-text">{{ t('tpl.account.layout_safety') }}</div>
+                            <button type="button" class="btn btn-outline-secondary mt-2" @click="previewPhotos()" :disabled="previewLoading">
+                                {{ t('tpl.account.preview_photos') }}
+                            </button>
+                            <pre x-show="previewText" class="small mt-2 text-wrap" x-text="previewText"></pre>
+                        </div>
                         <!-- Photos Sync Policy -->
                         <div class="mt-3 pt-3 border-top">
                             <label for="photosSyncPolicy" class="form-label fw-semibold">
@@ -822,6 +921,16 @@ function accountConfig(appleId) {
             drive_folders_advanced: '',
             photos_include_family: false,
             shared_library_id: null,
+            photos_personal_layout: 'legacy',
+            photos_shared_layout: 'legacy',
+            photos_collision_policy: 'error',
+            photos_combine_libraries: false,
+            photos_personal_album_ids: null,
+            photos_personal_excluded_album_ids: [],
+            photos_shared_album_ids: null,
+            photos_shared_excluded_album_ids: [],
+            photos_personal_unfiled: true,
+            photos_shared_unfiled: true,
             contacts_sync_policy: 'archive',
             drive_sync_policy: 'delete',
             photos_sync_policy: 'keep',
@@ -838,6 +947,11 @@ function accountConfig(appleId) {
         photoLibrariesLoading: false,
         photoLibrariesError: '',
         sharedLibrary: null,
+        albumLists: {primary: [], shared: []},
+        albumLoading: {primary: false, shared: false},
+        albumErrors: {primary: '', shared: ''},
+        previewLoading: false,
+        previewText: '',
         saving: false,
         backupRunning: false,
         cancelRequested: false,
@@ -873,12 +987,8 @@ function accountConfig(appleId) {
                 this.loadConfig(),
                 this.loadBackupStatus(),
             ]);
-            if (this.account.status === 'authenticated') {
-                await Promise.all([
-                    this.loadDriveFolders(),
-                    this.loadPhotoLibraries(),
-                ]);
-            }
+            // Reading saved configuration must not trigger ADP consent.
+            // Discover Apple services only through the explicit load buttons.
             // Reauth is an explicit user action. Keep details and connection
             // checks accessible even after a failed authentication attempt.
             // Poll backup status every 10 seconds
@@ -921,6 +1031,16 @@ function accountConfig(appleId) {
                     drive_folders_advanced: c.drive_folders_advanced || '',
                     photos_include_family: c.photos_include_family,
                     shared_library_id: c.shared_library_id || null,
+                    photos_personal_layout: c.photos_personal_layout || 'legacy',
+                    photos_shared_layout: c.photos_shared_layout || 'legacy',
+                    photos_collision_policy: c.photos_collision_policy || 'error',
+                    photos_combine_libraries: c.photos_combine_libraries || false,
+                    photos_personal_album_ids: c.photos_personal_album_ids ?? null,
+                    photos_personal_excluded_album_ids: c.photos_personal_excluded_album_ids ?? [],
+                    photos_shared_album_ids: c.photos_shared_album_ids ?? null,
+                    photos_shared_excluded_album_ids: c.photos_shared_excluded_album_ids ?? [],
+                    photos_personal_unfiled: c.photos_personal_unfiled ?? true,
+                    photos_shared_unfiled: c.photos_shared_unfiled ?? true,
                     contacts_sync_policy: c.contacts_sync_policy || 'archive',
                     drive_sync_policy: c.drive_sync_policy || 'delete',
                     photos_sync_policy: c.photos_sync_policy || 'keep',
@@ -929,6 +1049,7 @@ function accountConfig(appleId) {
                 const simpleFolders = c.drive_folders_simple || [];
                 this.selectAllDrive = simpleFolders.includes('__ALL__');
                 this.selectedFolders = this.selectAllDrive ? [] : [...simpleFolders];
+                this.driveFolders = this.selectedFolders.map(name => ({name, type: 'folder', shared_not_owned: false}));
                 this.exclusionsText = (c.exclusions || []).join('\n');
             } catch (e) {
                 console.error(e);
@@ -950,6 +1071,58 @@ function accountConfig(appleId) {
                 this.driveFoldersError = t('js.account.drive_folders_unavailable');
             } finally {
                 this.driveFoldersLoading = false;
+            }
+        },
+
+        photoAlbumFields(scope) {
+            const prefix = scope === 'primary' ? 'personal' : 'shared';
+            return [`photos_${prefix}_album_ids`, `photos_${prefix}_excluded_album_ids`];
+        },
+
+        isPhotoAlbumSelected(scope, id) {
+            const [selected, excluded] = this.photoAlbumFields(scope);
+            return this.config[selected] === null ? !this.config[excluded].includes(id) : this.config[selected].includes(id);
+        },
+
+        setPhotoAlbumSelected(scope, id, checked) {
+            const [selected, excluded] = this.photoAlbumFields(scope);
+            const field = this.config[selected] === null ? excluded : selected;
+            const include = this.config[selected] === null ? !checked : checked;
+            this.config[field] = this.config[field].filter(value => value !== id);
+            if (include) this.config[field].push(id);
+        },
+
+        selectAllPhotoAlbums(scope) {
+            const [selected, excluded] = this.photoAlbumFields(scope);
+            this.config[selected] = null;
+            this.config[excluded] = [];
+        },
+
+        selectNoPhotoAlbums(scope) {
+            const [selected, excluded] = this.photoAlbumFields(scope);
+            this.config[selected] = [];
+            this.config[excluded] = [];
+        },
+
+        async loadPhotoAlbums(scope) {
+            if (this.albumLoading[scope]) return;
+            this.albumLoading[scope] = true;
+            this.albumErrors[scope] = '';
+            try {
+                const params = new URLSearchParams({library: scope});
+                if (scope === 'shared') {
+                    if (!this.config.shared_library_id) throw new Error(t('js.account.albums_unavailable'));
+                    params.set('shared_library_id', this.config.shared_library_id);
+                }
+                const response = await fetch(`/api/accounts/${this.encodedId()}/photo-albums?${params}`);
+                if (!response.ok) throw new Error(t('js.account.albums_unavailable'));
+                const albums = await response.json();
+                if (!Array.isArray(albums)) throw new Error(t('js.account.albums_unavailable'));
+                this.albumLists[scope] = albums;
+            } catch (error) {
+                this.albumErrors[scope] = t('js.account.albums_unavailable');
+            } finally {
+                this.albumLoading[scope] = false;
             }
         },
 
@@ -1084,6 +1257,20 @@ function accountConfig(appleId) {
                 this.errorMsg = t('js.account.network_error', {message: e.message});
             }
             this.saving = false;
+        },
+
+        async previewPhotos() {
+            this.previewLoading = true;
+            this.previewText = '';
+            try {
+                const response = await fetch(`/api/backup/photos-preview/${this.encodedId()}`, {method: 'POST'});
+                const result = await response.json();
+                this.previewText = JSON.stringify(result, null, 2);
+            } catch (error) {
+                this.previewText = t('js.account.network_error', {message: error.message});
+            } finally {
+                this.previewLoading = false;
+            }
         },
 
         async triggerBackup() {
