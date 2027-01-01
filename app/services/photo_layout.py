@@ -116,7 +116,7 @@ def album_inventory(library, shared):
 
 
 def backup(library, destination, library_id, layout, shared, excludes, stats,
-           dry_run, config_id, sync_policy, archive_base, collision_policy="error", combined=False):
+           dry_run, config_id, sync_policy, archive_base, collision_policy="error", combined=False, selected_ids=None, include_unfiled=True):
     from app.services import backup_service as bs
 
     if layout not in ('albums', 'years', 'months', 'dates'):
@@ -129,6 +129,8 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
     state, _ = state_paths(destination, library_id + (':combined' if combined else ''))
     _, active = state_paths(destination, library_id)
     active_mode = layout + (':combined' if combined else '')
+    if layout == 'albums':
+        active_mode += ':' + digest(json.dumps([sorted(set(selected_ids)) if selected_ids is not None else None, bool(include_unfiled)], sort_keys=True))
     state = state.with_name(state.stem + '-' + layout + '.json')
     previous = read_json(state, {'version': 1, 'files': {}})
     if previous.get('version') != 1 or not isinstance(previous.get('files'), dict):
@@ -182,7 +184,7 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
                      and (not fingerprint or record.get('fingerprint') == fingerprint)
                      and (remote_size is None or target.stat().st_size == remote_size))
         processed += 1
-        current[identity] = {'path': rel, 'fingerprint': fingerprint}
+        current[identity] = {'path': rel, 'fingerprint': fingerprint, 'album_id': album_id}
         if len(stats['preview']) < 100:
             stats['preview'].append(str(target.relative_to(base)))
         if unchanged:
@@ -201,8 +203,17 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
                                         **{k: stats[k] for k in ('downloaded', 'skipped', 'errors')}})
 
     if layout == 'albums':
-        for album, folder in album_inventory(library, shared):
+        if selected_ids == []:
+            # Empty manual selection never means All, nor does it delete old output.
+            return 0
+        inventory = album_inventory(library, shared)
+        leaves = {str(album.id) for album, _ in inventory if not isinstance(album, PhotoAlbumFolder)}
+        if selected_ids is not None and not set(selected_ids).issubset(leaves):
+            raise ValueError(t('backup.selected_albums_unavailable'))
+        for album, folder in inventory:
             bs._check_cancel(config_id)
+            if selected_ids is not None and str(album.id) not in selected_ids:
+                continue
             log.info(t('backup.layout_target'), library_id, str(folder))
             target = confined(root, folder)
             if not dry_run:
@@ -212,10 +223,11 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
             for photo in album:
                 seen.add(str(photo.id))
                 process(photo, folder, str(album.id))
-        # Preserve photos that are not in any user album as ordinary files.
-        for photo in library.all:
-            if str(photo.id) not in seen:
-                process(photo, Path('_unfiled'), 'unfiled')
+        # Manual selection must never silently expand to the full library.
+        if selected_ids is None and include_unfiled:
+            for photo in library.all:
+                if str(photo.id) not in seen:
+                    process(photo, Path('_unfiled'), 'unfiled')
     else:
         for photo in library.all:
             date = bs._photo_date(photo)
@@ -235,6 +247,11 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
     if not dry_run and stats['errors'] == start_errors:
         current_paths = {record['path'] for record in current.values()}
         for identity, record in old.items():
+            if layout == 'albums' and (
+                    (selected_ids is not None and record.get('album_id') not in selected_ids) or
+                    (not include_unfiled and record.get('album_id') in (None, 'unfiled'))):
+                current.setdefault(identity, record)
+                continue
             if identity in current or record['path'] in current_paths:
                 continue
             path = confined(root, record['path'])

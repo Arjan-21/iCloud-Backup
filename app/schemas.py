@@ -52,6 +52,10 @@ class BackupConfigCreate(BaseModel):
     photos_shared_layout: Literal["legacy", "albums", "years", "months"] = "legacy"
     photos_collision_policy: Literal["error", "suffix"] = "error"
     photos_combine_libraries: bool = False
+    photos_personal_album_ids: list[str] | None = None
+    photos_shared_album_ids: list[str] | None = None
+    photos_personal_unfiled: bool = True
+    photos_shared_unfiled: bool = True
     contacts_sync_policy: SyncPolicy = SyncPolicy.ARCHIVE
     drive_sync_policy: SyncPolicy = SyncPolicy.DELETE
     photos_sync_policy: SyncPolicy = SyncPolicy.KEEP
@@ -82,6 +86,10 @@ class BackupConfigResponse(BaseModel):
     photos_shared_layout: Literal["legacy", "albums", "years", "months"] = "legacy"
     photos_collision_policy: Literal["error", "suffix"] = "error"
     photos_combine_libraries: bool = False
+    photos_personal_album_ids: list[str] | None = None
+    photos_shared_album_ids: list[str] | None = None
+    photos_personal_unfiled: bool = True
+    photos_shared_unfiled: bool = True
     contacts_sync_policy: SyncPolicy = SyncPolicy.ARCHIVE
     drive_sync_policy: SyncPolicy = SyncPolicy.DELETE
     photos_sync_policy: SyncPolicy = SyncPolicy.KEEP

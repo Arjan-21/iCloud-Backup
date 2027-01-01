@@ -46,10 +46,10 @@ def download(monkeypatch):
     return mock
 
 
-def backup(lib, layout='albums', shared=False, dry_run=False, policy='keep', collision='error', combined=False):
+def backup(lib, layout='albums', shared=False, dry_run=False, policy='keep', collision='error', combined=False, selected=None, unfiled=True):
     stats = dict.fromkeys(('downloaded', 'skipped', 'deleted', 'archived', 'errors'), 0)
     count = pl.backup(lib, 'dest', 'SharedSync-family' if shared else 'primary', layout,
-                      shared, None, stats, dry_run, None, policy, bs.settings.archive_path, collision_policy=collision, combined=combined)
+                      shared, None, stats, dry_run, None, policy, bs.settings.archive_path, collision_policy=collision, combined=combined, selected_ids=selected, include_unfiled=unfiled)
     stats['processed'] = count
     return stats
 
@@ -317,5 +317,97 @@ def test_combined_album_same_names_keep_standalone_files(download):
 def test_combined_preview_is_non_mutating_and_shows_actual_root(download):
     stats = backup(library(photos=[photo()]), 'months', combined=True, dry_run=True)
     assert stats['preview'] == ['dest/photos/unknown_date/original.jpg']
+    assert not files()
+    download.assert_not_called()
+
+
+class SelectedLibrary:
+    def __init__(self, albums):
+        self.server_albums = Mock(return_value=albums)
+
+    @property
+    def all(self):
+        raise AssertionError('Manual selection must not read the full library')
+
+
+def test_manual_selection_never_downloads_unselected_or_unfiled_photos(download):
+    selected = Album('chosen', 'Holiday', photos=[photo()])
+    recent = Album('recent', 'Recent', photos=[photo()])
+    lib = SelectedLibrary([Folder('folder', 'Empty'), selected, recent])
+    result = backup(lib, selected=['chosen'])
+    assert result['downloaded'] == download.call_count == 1
+    assert files() == ['dest/photos-v2/personal/albums/Holiday/original.jpg']
+    # Album names are not an exclusion rule: a real album named Recent is selectable.
+    backup(lib, selected=['recent'])
+    assert len(files()) == 2
+
+
+def test_empty_manual_selection_is_not_all_and_never_reconciles(download):
+    backup(library([Album(photos=[photo()])]))
+    lib = SelectedLibrary([])
+    lib.server_albums.side_effect = AssertionError('No inventory needed')
+    assert backup(lib, selected=[], policy='delete')['processed'] == 0
+    assert backup(lib, selected=[], policy='delete')['processed'] == 0
+    assert len(files()) == 1
+    lib.server_albums.assert_not_called()
+
+
+def test_missing_selected_album_fails_without_fallback_or_deletion(download):
+    backup(library([Album(photos=[photo()])]))
+    original = files()
+    with pytest.raises(ValueError, match='Selected album metadata'):
+        backup(SelectedLibrary([]), selected=['album'], policy='delete')
+    assert files() == original
+    assert download.call_count == 1
+
+
+def test_deselected_album_stays_local_across_repeated_delete_policy_runs(download):
+    lib = library([Album('a', 'First', photos=[photo('a')]),
+                   Album('b', 'Second', photos=[photo('b')])])
+    backup(lib)
+    for _ in range(2):
+        backup(lib, selected=['a'], policy='delete')
+    assert len(files()) == 2
+    # Deletion inside the selected album still follows the configured policy.
+    lib.server_albums.return_value[0].photos.clear()
+    backup(lib, selected=['a'], policy='delete')
+    assert files() == ['dest/photos-v2/personal/albums/Second/original.jpg']
+
+
+def test_disable_unfiled_preserves_old_files_without_full_library_query(download):
+    backup(library(photos=[photo()]))
+    lib = SelectedLibrary([])
+    for _ in range(2):
+        backup(lib, unfiled=False, policy='delete')
+    assert files() == ['dest/photos-v2/personal/albums/_unfiled/original.jpg']
+
+
+def test_legacy_manifest_without_album_ids_is_preserved_in_manual_mode(download):
+    import json
+    backup(library([Album(photos=[photo()])]))
+    state, _ = pl.state_paths('dest', 'primary')
+    state = state.with_name(state.stem + '-albums.json')
+    data = json.loads(state.read_text())
+    for record in data['files'].values():
+        record.pop('album_id')
+    state.write_text(json.dumps(data))
+    for _ in range(2):
+        backup(library([Album('other', 'Other')]), selected=['other'], policy='delete')
+    assert len(files()) == 1
+
+
+def test_virtual_collections_are_not_selectable_container_albums(download):
+    virtual = Album('virtual', 'Recent', photos=[photo()])
+    virtual.object_type = ObjectTypeEnum.ALL
+    lib = library([virtual, Album('real', 'Real', photos=[photo()])])
+    assert [a.id for a, _ in pl.album_inventory(lib, False)] == ['real']
+    with pytest.raises(ValueError, match='Selected album metadata'):
+        backup(lib, selected=['virtual'])
+    download.assert_not_called()
+
+
+def test_selection_dry_run_uses_only_chosen_album_without_writing(download):
+    stats = backup(SelectedLibrary([Album(photos=[photo()])]), selected=['album'], dry_run=True)
+    assert stats['preview'] == ['dest/photos-v2/personal/albums/Holiday/original.jpg']
     assert not files()
     download.assert_not_called()

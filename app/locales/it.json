@@ -571,5 +571,13 @@
   "tpl.account.layout_months": "Cartelle per anno e mese",
   "backup.combine_requires_same_layout": "Le strutture personale e condivisa devono essere identiche per unirle.",
   "tpl.account.combine_photos": "Unisci le librerie in una cartella photos",
-  "tpl.account.combine_hint": "Usa photos nella destinazione configurata. Le cartelle esistenti restano intatte. I conflitti fermano la copia salvo consenso esplicito ai suffissi ID."
+  "tpl.account.combine_hint": "Usa photos nella destinazione configurata. Le cartelle esistenti restano intatte. I conflitti fermano la copia salvo consenso esplicito ai suffissi ID.",
+  "tpl.account.personal_albums": "Album personali",
+  "tpl.account.shared_albums": "Album della libreria condivisa",
+  "tpl.account.all_photo_albums": "Tutti gli album, inclusi quelli nuovi",
+  "tpl.account.include_unfiled": "Includi anche le foto senza album",
+  "tpl.account.load_albums": "Carica gli album",
+  "tpl.account.album_selection_hint": "Solo struttura per album. Deseleziona Tutti per scegliere. Nessuna selezione significa nessuna foto. Album esclusi e file esistenti preservati. Salva e visualizza l’anteprima.",
+  "backup.selected_albums_unavailable": "Metadati non disponibili o album salvato assente. Ricarica e seleziona; nessun ripiego sull’intera libreria.",
+  "js.account.albums_unavailable": "Impossibile caricare gli album. Verifica accesso e libreria. Scelte salvate preservate."
 }

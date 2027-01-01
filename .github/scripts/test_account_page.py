@@ -19,8 +19,42 @@ class AccountPageTests(unittest.TestCase):
     screen.loadBackupStatus = async () => {};
     screen.loadDriveFolders = async () => {throw Error('Drive discovery on page open')};
     screen.loadPhotoLibraries = async () => {throw Error('Photos discovery on page open')};
+    screen.loadPhotoAlbums = async () => {throw Error('Album discovery on page open')};
     screen.init().then(() => process.stdout.write('local-only')).catch(e => {console.error(e);process.exitCode=1});
     """
         result = subprocess.run(['node', '-e', harness], input=source, text=True, capture_output=True)
         assert result.returncode == 0, result.stderr
         assert result.stdout == 'local-only'
+
+    def test_album_loading_preserves_saved_selection_on_failure(self):
+        template = (Path(__file__).resolve().parents[2] / 'app/templates/account_detail.html').read_text()
+        source = template[template.index('function accountConfig('):template.index('</script>', template.index('function accountConfig('))]
+        harness = """
+    const assert = require('assert/strict');
+    global.t = key => key;
+    eval(require('fs').readFileSync(0, 'utf8'));
+    (async () => {
+      const screen = accountConfig('test@example.test');
+      screen.config.photos_personal_album_ids = ['saved'];
+      global.fetch = async () => ({ok:false});
+      await screen.loadPhotoAlbums('primary');
+      assert.deepEqual(screen.config.photos_personal_album_ids, ['saved']);
+      assert(screen.albumErrors.primary);
+      assert.equal(screen.albumLoading.primary, false);
+      global.fetch = async url => {
+        assert(url.includes('library=primary'));
+        return {ok:true, json:async () => [{id:'saved',path:'Trips/Holiday'}]};
+      };
+      await screen.loadPhotoAlbums('primary');
+      assert.deepEqual(screen.config.photos_personal_album_ids, ['saved']);
+      assert.equal(screen.albumLists.primary[0].path, 'Trips/Holiday');
+      assert.equal(screen.albumErrors.primary, '');
+      global.fetch = async () => {throw Error('Missing shared ID must not call API')};
+      await screen.loadPhotoAlbums('shared');
+      assert(screen.albumErrors.shared);
+      process.stdout.write('safe-selection');
+    })().catch(e => {console.error(e);process.exitCode=1});
+    """
+        result = subprocess.run(['node', '-e', harness], input=source, text=True, capture_output=True)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == 'safe-selection'

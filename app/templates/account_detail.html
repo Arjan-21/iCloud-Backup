@@ -278,6 +278,60 @@
                                 <option value="years">{{ t('tpl.account.layout_years') }}</option>
                                 <option value="months">{{ t('tpl.account.layout_months') }}</option>
                             </select>
+                            <div class="border rounded p-2 mt-3" x-show="config.photos_personal_layout === 'albums'">
+                                <strong>{{ t('tpl.account.personal_albums') }}</strong>
+                                <div class="form-check mt-2">
+                                    <input id="all-primary-albums" type="checkbox" class="form-check-input" :checked="config.photos_personal_album_ids === null"
+                                           @change="config.photos_personal_album_ids = $event.target.checked ? null : []">
+                                    <label for="all-primary-albums">{{ t('tpl.account.all_photo_albums') }}</label>
+                                </div>
+                                <div class="form-check" x-show="config.photos_personal_album_ids === null">
+                                    <input id="unfiled-primary" type="checkbox" class="form-check-input" x-model="config.photos_personal_unfiled">
+                                    <label for="unfiled-primary">{{ t('tpl.account.include_unfiled') }}</label>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary my-2" @click="loadPhotoAlbums('primary')" :disabled="albumLoading.primary">
+                                    {{ t('tpl.account.load_albums') }}
+                                </button>
+                                <div class="form-text">{{ t('tpl.account.album_selection_hint') }}</div>
+                                <div class="text-warning small" x-text="albumErrors.primary"></div>
+                                <template x-if="config.photos_personal_album_ids !== null">
+                                    <div>
+                                        <template x-for="album in albumLists.primary" :key="album.id">
+                                            <label class="d-block mt-1">
+                                                <input type="checkbox" class="form-check-input me-1" :value="album.id" x-model="config.photos_personal_album_ids">
+                                                <span x-text="album.path"></span>
+                                            </label>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
+                            <div class="border rounded p-2 mt-3" x-show="config.photos_shared_layout === 'albums'">
+                                <strong>{{ t('tpl.account.shared_albums') }}</strong>
+                                <div class="form-check mt-2">
+                                    <input id="all-shared-albums" type="checkbox" class="form-check-input" :checked="config.photos_shared_album_ids === null"
+                                           @change="config.photos_shared_album_ids = $event.target.checked ? null : []">
+                                    <label for="all-shared-albums">{{ t('tpl.account.all_photo_albums') }}</label>
+                                </div>
+                                <div class="form-check" x-show="config.photos_shared_album_ids === null">
+                                    <input id="unfiled-shared" type="checkbox" class="form-check-input" x-model="config.photos_shared_unfiled">
+                                    <label for="unfiled-shared">{{ t('tpl.account.include_unfiled') }}</label>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary my-2" @click="loadPhotoAlbums('shared')" :disabled="albumLoading.shared">
+                                    {{ t('tpl.account.load_albums') }}
+                                </button>
+                                <div class="form-text">{{ t('tpl.account.album_selection_hint') }}</div>
+                                <div class="text-warning small" x-text="albumErrors.shared"></div>
+                                <template x-if="config.photos_shared_album_ids !== null">
+                                    <div>
+                                        <template x-for="album in albumLists.shared" :key="album.id">
+                                            <label class="d-block mt-1">
+                                                <input type="checkbox" class="form-check-input me-1" :value="album.id" x-model="config.photos_shared_album_ids">
+                                                <span x-text="album.path"></span>
+                                            </label>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
                             <div class="form-check mt-3">
                                 <input id="combinePhotos" class="form-check-input" type="checkbox" x-model="config.photos_combine_libraries">
                                 <label for="combinePhotos" class="form-check-label">{{ t('tpl.account.combine_photos') }}</label>
@@ -869,6 +923,10 @@ function accountConfig(appleId) {
             photos_shared_layout: 'legacy',
             photos_collision_policy: 'error',
             photos_combine_libraries: false,
+            photos_personal_album_ids: null,
+            photos_shared_album_ids: null,
+            photos_personal_unfiled: true,
+            photos_shared_unfiled: true,
             contacts_sync_policy: 'archive',
             drive_sync_policy: 'delete',
             photos_sync_policy: 'keep',
@@ -885,6 +943,9 @@ function accountConfig(appleId) {
         photoLibrariesLoading: false,
         photoLibrariesError: '',
         sharedLibrary: null,
+        albumLists: {primary: [], shared: []},
+        albumLoading: {primary: false, shared: false},
+        albumErrors: {primary: '', shared: ''},
         previewLoading: false,
         previewText: '',
         saving: false,
@@ -970,6 +1031,10 @@ function accountConfig(appleId) {
                     photos_shared_layout: c.photos_shared_layout || 'legacy',
                     photos_collision_policy: c.photos_collision_policy || 'error',
                     photos_combine_libraries: c.photos_combine_libraries || false,
+                    photos_personal_album_ids: c.photos_personal_album_ids ?? null,
+                    photos_shared_album_ids: c.photos_shared_album_ids ?? null,
+                    photos_personal_unfiled: c.photos_personal_unfiled ?? true,
+                    photos_shared_unfiled: c.photos_shared_unfiled ?? true,
                     contacts_sync_policy: c.contacts_sync_policy || 'archive',
                     drive_sync_policy: c.drive_sync_policy || 'delete',
                     photos_sync_policy: c.photos_sync_policy || 'keep',
@@ -1000,6 +1065,28 @@ function accountConfig(appleId) {
                 this.driveFoldersError = t('js.account.drive_folders_unavailable');
             } finally {
                 this.driveFoldersLoading = false;
+            }
+        },
+
+        async loadPhotoAlbums(scope) {
+            if (this.albumLoading[scope]) return;
+            this.albumLoading[scope] = true;
+            this.albumErrors[scope] = '';
+            try {
+                const params = new URLSearchParams({library: scope});
+                if (scope === 'shared') {
+                    if (!this.config.shared_library_id) throw new Error(t('js.account.albums_unavailable'));
+                    params.set('shared_library_id', this.config.shared_library_id);
+                }
+                const response = await fetch(`/api/accounts/${this.encodedId()}/photo-albums?${params}`);
+                if (!response.ok) throw new Error(t('js.account.albums_unavailable'));
+                const albums = await response.json();
+                if (!Array.isArray(albums)) throw new Error(t('js.account.albums_unavailable'));
+                this.albumLists[scope] = albums;
+            } catch (error) {
+                this.albumErrors[scope] = t('js.account.albums_unavailable');
+            } finally {
+                this.albumLoading[scope] = false;
             }
         },
 

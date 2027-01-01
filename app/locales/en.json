@@ -571,5 +571,13 @@
   "tpl.account.layout_months": "Folders per year and month",
   "backup.combine_requires_same_layout": "Combining libraries requires identical personal and shared layouts.",
   "tpl.account.combine_photos": "Combine both libraries in one photos folder",
-  "tpl.account.combine_hint": "Uses photos inside the configured destination. Existing library folders stay untouched. Original filename conflicts stop safely unless you explicitly permit ID suffixes."
+  "tpl.account.combine_hint": "Uses photos inside the configured destination. Existing library folders stay untouched. Original filename conflicts stop safely unless you explicitly permit ID suffixes.",
+  "tpl.account.personal_albums": "Personal albums",
+  "tpl.account.shared_albums": "Shared library albums",
+  "tpl.account.all_photo_albums": "All albums, including newly created albums",
+  "tpl.account.include_unfiled": "Also include photos not in a user album",
+  "tpl.account.load_albums": "Load album choices",
+  "tpl.account.album_selection_hint": "Album layout only. Uncheck All to select individual albums. No checked albums means no photos. Unselected albums and existing local files are preserved. Save and preview before running.",
+  "backup.selected_albums_unavailable": "Selected album metadata is unavailable or a saved album no longer exists. Load and reselect albums; no full-library fallback was performed.",
+  "js.account.albums_unavailable": "Albums could not be loaded. Check access and the selected shared library. Saved choices were preserved."
 }

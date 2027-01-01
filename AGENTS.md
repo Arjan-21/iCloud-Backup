@@ -290,3 +290,8 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
 - Optional combined photo output requires matching layouts and uses photos within
   the configured destination. Keep ownership and reconciliation separate per
   library; never sweep the common root or rename legacy folders based on UI language.
+
+- Album layout selections use `None` for all/new albums and `[]` for none.
+  Manual selection must never scan `library.all` or silently include unfiled
+  assets. Missing selected IDs fail closed. Preserve deselected local files
+  even on later delete/archive runs; date layouts remain full-library.

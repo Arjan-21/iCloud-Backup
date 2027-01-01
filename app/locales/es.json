@@ -571,5 +571,13 @@
   "tpl.account.layout_months": "Carpetas por año y mes",
   "backup.combine_requires_same_layout": "Las estructuras personal y compartida deben coincidir para combinarlas.",
   "tpl.account.combine_photos": "Combinar bibliotecas en una carpeta photos",
-  "tpl.account.combine_hint": "Usa photos en el destino configurado. Las carpetas existentes se conservan. Los conflictos detienen la copia salvo permiso explícito para sufijos ID."
+  "tpl.account.combine_hint": "Usa photos en el destino configurado. Las carpetas existentes se conservan. Los conflictos detienen la copia salvo permiso explícito para sufijos ID.",
+  "tpl.account.personal_albums": "Álbumes personales",
+  "tpl.account.shared_albums": "Álbumes de la biblioteca compartida",
+  "tpl.account.all_photo_albums": "Todos los álbumes, incluidos los nuevos",
+  "tpl.account.include_unfiled": "Incluir también fotos sin álbum",
+  "tpl.account.load_albums": "Cargar álbumes",
+  "tpl.account.album_selection_hint": "Solo estructura por álbumes. Desmarca Todos para elegir. Sin selección no se copia ninguna foto. Se conservan álbumes excluidos y archivos existentes. Guarda y previsualiza.",
+  "backup.selected_albums_unavailable": "Metadatos no disponibles o álbum guardado ausente. Recarga y selecciona; no se usa toda la biblioteca como alternativa.",
+  "js.account.albums_unavailable": "No se pueden cargar los álbumes. Revisa acceso y biblioteca. Se conservan las selecciones guardadas."
 }
