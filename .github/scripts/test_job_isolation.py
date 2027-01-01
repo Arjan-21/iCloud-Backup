@@ -1,0 +1,84 @@
+"""Security regression checks for privilege boundaries and release identity."""
+import copy
+import json
+from pathlib import Path
+import subprocess
+import unittest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def load(name):
+    return yaml.safe_load((ROOT / '.github/workflows' / name).read_text())
+
+
+def isolated(workflow):
+    jobs = workflow['jobs']
+    assert all(value == 'read' for value in jobs['build']['permissions'].values())
+    assert 'build' in jobs['publish']['needs']
+    assert 'uploaded' in jobs['publish']['if']
+    for step in jobs['build']['steps']:
+        assert not step.get('uses','').startswith('docker/login-action')
+        assert 'docker push' not in step.get('run','')
+    for step in jobs['publish']['steps']:
+        assert not step.get('uses','').startswith(('actions/checkout','docker/build-push-action'))
+        script = step.get('run','')
+        assert 'docker run' not in script and 'docker build' not in script
+        assert '.github/scripts/' not in script
+    upload = next(s for s in jobs['build']['steps'] if s.get('id') == 'archive')
+    download = next(s for s in jobs['publish']['steps'] if s.get('uses','').startswith('actions/download-artifact'))
+    assert upload['with']['name'] == download['with']['name']
+    assert 'github.run_id' in upload['with']['name'] and 'github.run_attempt' in upload['with']['name']
+    assert upload['with']['retention-days'] == 1
+
+
+class IsolationTests(unittest.TestCase):
+    def test_build_and_publish_are_separated(self):
+        for name in ['build-label.yml','release-main.yml']:
+            with self.subTest(name=name): isolated(load(name))
+
+    def test_contract_rejects_old_privileged_builder(self):
+        workflow=load('build-label.yml')
+        workflow['jobs']['build']['permissions']['contents']='write'
+        with self.assertRaises(AssertionError): isolated(workflow)
+
+    def test_contract_rejects_running_pr_image_in_publisher(self):
+        workflow=load('build-label.yml')
+        workflow['jobs']['publish']['steps'].append({'run':'docker run unsafe-image'})
+        with self.assertRaises(AssertionError): isolated(workflow)
+
+    def test_contract_rejects_cross_run_artifact_substitution(self):
+        workflow=load('build-label.yml')
+        download=next(s for s in workflow['jobs']['publish']['steps'] if s.get('uses','').startswith('actions/download-artifact'))
+        download['with']['name']='other-run-image'
+        with self.assertRaises(AssertionError): isolated(workflow)
+
+    def test_dev_owner_and_current_head_checks_are_preserved(self):
+        workflow=load('build-label.yml')
+        assert 'github.repository_owner' in workflow['jobs']['build']['if']
+        publisher=workflow['jobs']['publish']['steps']
+        assert any(s.get('id')=='approved' for s in publisher)
+        assert any(s.get('id')=='release_approved' for s in publisher)
+        release=next(s for s in publisher if s.get('name')=='Publish the dev prerelease')
+        assert 'release_approved' in release['if']
+
+    def test_stable_version_is_checked_against_authoritative_metadata(self):
+        script=load('release-main.yml')['jobs']['publish']['steps'][0]['with']['script']
+        harness=r'''
+const data=JSON.parse(require('fs').readFileSync(0,'utf8'));
+process.env.RELEASE_TAG=data.tag;
+const calls=[];
+const github={paginate:async()=>data.refs||[{ref:'refs/tags/v0.15.17',object:{type:'commit',sha:'old'}}],rest:{git:{listMatchingRefs:'refs',getTag:async()=>({data:{object:{type:'commit',sha:'current'}}})},repos:{getContent:async()=>({data:{content:Buffer.from('## [0.15.16] - date').toString('base64')}})}}};
+const context={repo:{owner:'owner',repo:'repo'},sha:'current'};
+const run=new Function('github','context','core',`return(async()=>{${data.script}})()`);
+run(github,context,{setOutput:(k,v)=>calls.push([k,v])}).then(()=>process.stdout.write(JSON.stringify(calls))).catch(()=>{process.exitCode=1});
+'''
+        for tag,refs,expected in [
+            ('v0.15.18',None,0), ('v0.15.19',None,1), ('bad-tag',None,1),
+            ('v0.15.17',None,1),
+            ('v0.15.17',[{'ref':'refs/tags/v0.15.17','object':{'type':'commit','sha':'current'}}],0),
+            ('v0.15.17',[{'ref':'refs/tags/v0.15.17','object':{'type':'tag','sha':'annotated'}}],0)]:
+            with self.subTest(tag=tag,refs=refs):
+                result=subprocess.run(['node','-e',harness],input=json.dumps({'script':script,'tag':tag,'refs':refs}),text=True,capture_output=True)
+                self.assertEqual(result.returncode,expected,result.stderr)
