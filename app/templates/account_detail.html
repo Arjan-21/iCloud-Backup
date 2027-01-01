@@ -278,6 +278,12 @@
                                 <option value="years">{{ t('tpl.account.layout_years') }}</option>
                                 <option value="months">{{ t('tpl.account.layout_months') }}</option>
                             </select>
+                            <div class="form-check mt-3">
+                                <input id="combinePhotos" class="form-check-input" type="checkbox" x-model="config.photos_combine_libraries">
+                                <label for="combinePhotos" class="form-check-label">{{ t('tpl.account.combine_photos') }}</label>
+                            </div>
+                            <div class="form-text">{{ t('tpl.account.combine_hint') }}</div>
+                            <div class="text-warning small" x-show="config.photos_combine_libraries && config.photos_personal_layout !== config.photos_shared_layout">{{ t('backup.combine_requires_same_layout') }}</div>
                             <label for="photoCollisions" class="form-label mt-2">{{ t('tpl.account.layout_collisions') }}</label>
                             <select id="photoCollisions" class="form-select" x-model="config.photos_collision_policy">
                                 <option value="error">{{ t('tpl.account.collision_error') }}</option>
@@ -862,6 +868,7 @@ function accountConfig(appleId) {
             photos_personal_layout: 'legacy',
             photos_shared_layout: 'legacy',
             photos_collision_policy: 'error',
+            photos_combine_libraries: false,
             contacts_sync_policy: 'archive',
             drive_sync_policy: 'delete',
             photos_sync_policy: 'keep',
@@ -962,6 +969,7 @@ function accountConfig(appleId) {
                     photos_personal_layout: c.photos_personal_layout || 'legacy',
                     photos_shared_layout: c.photos_shared_layout || 'legacy',
                     photos_collision_policy: c.photos_collision_policy || 'error',
+                    photos_combine_libraries: c.photos_combine_libraries || false,
                     contacts_sync_policy: c.contacts_sync_policy || 'archive',
                     drive_sync_policy: c.drive_sync_policy || 'delete',
                     photos_sync_policy: c.photos_sync_policy || 'keep',

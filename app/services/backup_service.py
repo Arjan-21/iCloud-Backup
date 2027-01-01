@@ -1246,6 +1246,8 @@ def _backup_photo_library(
                 else:
                     rel = f"unknown_date/{fname}"
                 remote_files.add(rel)
+                if dry_run and len(stats.setdefault("preview", [])) < 100:
+                    stats["preview"].append(str((dest_dir / rel).relative_to(settings.backup_path)))
             if processed % 50 == 0:
                 gc.collect()
             if config_id is not None:
@@ -1429,6 +1431,7 @@ def run_photos_backup(
     photos_personal_layout: str = "legacy",
     photos_shared_layout: str = "legacy",
     photos_collision_policy: str = "error",
+    photos_combine_libraries: bool = False,
     excludes: list[str] | None = None,
     dry_run: bool = False,
     config_id: str | None = None,
@@ -1438,6 +1441,8 @@ def run_photos_backup(
     api_override=None,
 ) -> dict:
     """Back up each library independently, retaining completed results on retry."""
+    if photos_combine_libraries and photos_personal_layout != photos_shared_layout:
+        raise ValueError(t("backup.combine_requires_same_layout"))
     requested = [("primary", "Mediathek")]
     if include_family:
         requested.append(("shared", "Geteilte Mediathek"))
@@ -1476,7 +1481,7 @@ def run_photos_backup(
             from app.services import photo_layout
             layout = photos_personal_layout if key == "primary" else photos_shared_layout
             library_id = "primary" if key == "primary" else str(shared_library_id)
-            if layout == "legacy":
+            if layout == "legacy" and not photos_combine_libraries:
                 album = photos.all if key == "primary" else _open_shared_photo_library(
                     photos, shared_library_id, apple_id,
                 ).all
@@ -1492,9 +1497,10 @@ def run_photos_backup(
                     photos, shared_library_id, apple_id,
                 )
                 processed = photo_layout.backup(
-                    library, destination, library_id, layout, key != "primary", excludes,
+                    library, destination, library_id, "dates" if layout == "legacy" else layout, key != "primary", excludes,
                     stats, dry_run, config_id, sync_policy, archive_root,
                     collision_policy=photos_collision_policy,
+                    combined=photos_combine_libraries,
                 )
             stats["processed"] = processed
             results[key] = stats
@@ -2560,6 +2566,7 @@ def _run_backup_impl(
     photos_personal_layout: str = "legacy",
     photos_shared_layout: str = "legacy",
     photos_collision_policy: str = "error",
+    photos_combine_libraries: bool = False,
     destination: str = "",
     exclusions: list[str] | None = None,
     dry_run: bool = False,
@@ -2623,6 +2630,7 @@ def _run_backup_impl(
                 photos_personal_layout=photos_personal_layout,
                 photos_shared_layout=photos_shared_layout,
                 photos_collision_policy=photos_collision_policy,
+                photos_combine_libraries=photos_combine_libraries,
                 excludes=exclusions, dry_run=dry_run, config_id=config_id,
                 sync_policy=photos_sync_policy,
                 archive_base=archive_base,

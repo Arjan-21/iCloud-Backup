@@ -109,6 +109,7 @@ async def _run_reserved_backup_job(apple_id: str, cfg: dict) -> None:
             photos_personal_layout=cfg.get("photos_personal_layout", "legacy"),
             photos_shared_layout=cfg.get("photos_shared_layout", "legacy"),
             photos_collision_policy=cfg.get("photos_collision_policy", "error"),
+            photos_combine_libraries=cfg.get("photos_combine_libraries", False),
             destination=cfg.get("destination", ""),
             exclusions=cfg.get("exclusions"),
             config_id=apple_id,

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Optionally combine matching personal/shared photo layouts inside the configured destination’s photos folder, keeping per-library ownership separate.
 - Independent per-library album, year and year/month photo layouts with standalone copies.
 - Saved-settings photo previews and manifest-owned reconciliation in isolated output roots.
 - An explicit filename-conflict policy preserving original names by default.

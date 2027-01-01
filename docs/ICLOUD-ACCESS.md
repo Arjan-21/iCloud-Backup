@@ -56,10 +56,13 @@ Personal and shared libraries have independent layout settings:
 | --- | --- | --- |
 | `photos_personal_layout` | `legacy`, `albums`, `years`, `months` | `legacy` |
 | `photos_shared_layout` | `legacy`, `albums`, `years`, `months` | `legacy` |
+| `photos_combine_libraries` | `false`, `true` (matching layouts required) | `false` |
 | `photos_collision_policy` | `error`, `suffix` | `error` |
 
 `legacy` keeps the exact existing date paths and existing fingerprint caches.
-The new layouts write only under a separate namespace:
+By default, the new layouts write under a separate namespace. The explicit
+combined-root option instead uses photos inside the account destination, as
+described in the requirements review below:
 
 ```text
 <destination>/photos-v2/personal/albums/Trips/Sea/IMG_0001.JPG
@@ -91,6 +94,9 @@ swept as leftovers. Later complete runs honor the explicit `keep`, `delete` or
 A corrupt manifest fails closed. An interrupted run can leave untracked files;
 these are preserved and may require conflict review or the explicit suffix
 policy on retry, rather than being silently adopted or overwritten.
+
+See [the requirements review](REQUIREMENTS-REVIEW.md) for the optional common
+photos root, exact path examples, legacy name/case handling and acceptance gaps.
 
 ## Album API limitations
 

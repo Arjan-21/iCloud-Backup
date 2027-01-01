@@ -568,5 +568,8 @@
   "backup.layout_asset_invalid": "Metadatos o nombre original inseguros o incompletos. Se conservan los archivos existentes.",
   "backup.layout_download_failed": "Fallo al descargar la foto; se omite la reconciliación.",
   "backup.layout_invalid": "Estructura de fotos desconocida.",
-  "tpl.account.layout_months": "Carpetas por año y mes"
+  "tpl.account.layout_months": "Carpetas por año y mes",
+  "backup.combine_requires_same_layout": "Las estructuras personal y compartida deben coincidir para combinarlas.",
+  "tpl.account.combine_photos": "Combinar bibliotecas en una carpeta photos",
+  "tpl.account.combine_hint": "Usa photos en el destino configurado. Las carpetas existentes se conservan. Los conflictos detienen la copia salvo permiso explícito para sufijos ID."
 }

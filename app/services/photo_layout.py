@@ -116,15 +116,19 @@ def album_inventory(library, shared):
 
 
 def backup(library, destination, library_id, layout, shared, excludes, stats,
-           dry_run, config_id, sync_policy, archive_base, collision_policy="error"):
+           dry_run, config_id, sync_policy, archive_base, collision_policy="error", combined=False):
     from app.services import backup_service as bs
 
-    if layout not in ('albums', 'years', 'months'):
+    if layout not in ('albums', 'years', 'months', 'dates'):
         raise ValueError(t('backup.layout_invalid'))
     base = settings.backup_path.resolve()
-    root = confined(base, Path(destination) / 'photos-v2' /
-                    ('shared-' + component(library_id) if shared else 'personal') / layout)
-    state, active = state_paths(destination, library_id)
+    relative_root = (Path(destination) / 'photos' if combined else
+                     Path(destination) / 'photos-v2' /
+                     ('shared-' + component(library_id) if shared else 'personal') / layout)
+    root = confined(base, relative_root)
+    state, _ = state_paths(destination, library_id + (':combined' if combined else ''))
+    _, active = state_paths(destination, library_id)
+    active_mode = layout + (':combined' if combined else '')
     state = state.with_name(state.stem + '-' + layout + '.json')
     previous = read_json(state, {'version': 1, 'files': {}})
     if previous.get('version') != 1 or not isinstance(previous.get('files'), dict):
@@ -164,7 +168,7 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
                 or (target.exists() and (not record or record.get('path') != candidate))):
             if collision_policy != 'suffix':
                 raise ValueError(t('backup.layout_name_conflict') % str(rel))
-            rel = rel.with_name(rel.stem + '--' + digest(photo_id) + rel.suffix)
+            rel = rel.with_name(rel.stem + '--' + digest(library_id + '\0' + photo_id) + rel.suffix)
             target = confined(root, rel)
             if target.exists() and (not record or record.get('path') != str(rel)):
                 raise ValueError(t('backup.layout_name_conflict') % str(rel))
@@ -217,15 +221,17 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
             date = bs._photo_date(photo)
             if date:
                 folder = Path(f'{date:%Y}')
-                if layout == 'months':
+                if layout in ('months', 'dates'):
                     folder /= f'{date:%m}'
+                if layout == 'dates':
+                    folder /= f'{date:%d}'
             else:
                 folder = Path('unknown_date')
             process(photo, folder, layout)
 
     # Only a complete successful inventory can authorize reconciliation.
     # A layout switch's first successful run is always additive.
-    can_reconcile = state.exists() and read_json(active, None) == layout
+    can_reconcile = state.exists() and read_json(active, None) == active_mode
     if not dry_run and stats['errors'] == start_errors:
         current_paths = {record['path'] for record in current.values()}
         for identity, record in old.items():
@@ -240,5 +246,5 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
                 # policy change; never claim other files found on disk.
                 current[identity] = record
         write_json(state, {'version': 1, 'files': current})
-        write_json(active, layout)
+        write_json(active, active_mode)
     return processed

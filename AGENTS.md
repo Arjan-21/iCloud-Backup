@@ -286,3 +286,7 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
   probe Drive or request ADP consent. Preserve copied discovery credentials.
 - Never infer service access from ownerRecordName or silently fall back from
   missing shared album metadata. No Apple-file mutations are permitted.
+
+- Optional combined photo output requires matching layouts and uses photos within
+  the configured destination. Keep ownership and reconciliation separate per
+  library; never sweep the common root or rename legacy folders based on UI language.

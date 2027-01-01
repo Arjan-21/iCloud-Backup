@@ -46,10 +46,10 @@ def download(monkeypatch):
     return mock
 
 
-def backup(lib, layout='albums', shared=False, dry_run=False, policy='keep', collision='error'):
+def backup(lib, layout='albums', shared=False, dry_run=False, policy='keep', collision='error', combined=False):
     stats = dict.fromkeys(('downloaded', 'skipped', 'deleted', 'archived', 'errors'), 0)
     count = pl.backup(lib, 'dest', 'SharedSync-family' if shared else 'primary', layout,
-                      shared, None, stats, dry_run, None, policy, bs.settings.archive_path, collision_policy=collision)
+                      shared, None, stats, dry_run, None, policy, bs.settings.archive_path, collision_policy=collision, combined=combined)
     stats['processed'] = count
     return stats
 
@@ -259,3 +259,63 @@ def test_year_month_layout_is_an_explicit_saved_choice():
     config = BackupConfigCreate(photos_personal_layout='months', photos_shared_layout='years')
     assert config.photos_personal_layout == 'months'
     assert config.photos_shared_layout == 'years'
+
+
+@pytest.mark.parametrize('layout,suffix', [('years','2025'), ('months','2025/10'), ('dates','2025/10/02')])
+def test_combined_libraries_use_destination_photos_without_library_wrappers(download, layout, suffix):
+    own = library(photos=[photo('own', 'own.jpg', datetime(2025,10,2))])
+    shared = library(photos=[photo('shared', 'shared.jpg', datetime(2025,10,2))])
+    backup(own, layout, combined=True)
+    backup(shared, layout, shared=True, combined=True)
+    assert files() == [f'dest/photos/{suffix}/own.jpg', f'dest/photos/{suffix}/shared.jpg']
+
+
+def test_combined_reconciliation_cannot_delete_other_library_or_existing_folders(download):
+    root = bs.settings.backup_path / 'dest/photos'
+    old = root / 'mediathek/2020/keep.jpg'
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b'old')
+    own = library(photos=[photo('own', 'own.jpg')])
+    shared = library(photos=[photo('shared', 'shared.jpg')])
+    backup(own, 'months', combined=True)
+    backup(shared, 'months', shared=True, combined=True)
+    backup(library(), 'months', combined=True, policy='delete')
+    assert not (root/'unknown_date/own.jpg').exists()
+    assert (root/'unknown_date/shared.jpg').read_bytes() == b'data'
+    assert old.read_bytes() == b'old'
+
+
+def test_combined_collisions_fail_safe_or_use_explicit_library_specific_suffix(download):
+    own = library(photos=[photo('same-id')])
+    shared = library(photos=[photo('same-id')])
+    backup(own, 'years', combined=True)
+    with pytest.raises(ValueError, match='Filename conflict'):
+        backup(shared, 'years', shared=True, combined=True)
+    backup(shared, 'years', shared=True, combined=True, collision='suffix')
+    assert len(files()) == 2
+    assert backup(shared, 'years', shared=True, combined=True, collision='suffix')['skipped'] == 1
+    backup(library(), 'years', shared=True, combined=True, policy='delete')
+    assert files() == ['dest/photos/unknown_date/original.jpg']
+
+
+def test_switching_separated_combined_and_back_is_additive(download):
+    own = library(photos=[photo()])
+    backup(own, 'years', combined=True)
+    backup(own, 'years')
+    backup(library(), 'years', combined=True, policy='delete')
+    assert len(files()) == 2
+
+
+def test_combined_album_same_names_keep_standalone_files(download):
+    own = library([Album('a','Holiday',photos=[photo('a','own.jpg')])])
+    shared = library([Album('b','Holiday',photos=[photo('b','shared.jpg')])])
+    backup(own, combined=True)
+    backup(shared, shared=True, combined=True)
+    assert files() == ['dest/photos/Holiday/own.jpg', 'dest/photos/Holiday/shared.jpg']
+
+
+def test_combined_preview_is_non_mutating_and_shows_actual_root(download):
+    stats = backup(library(photos=[photo()]), 'months', combined=True, dry_run=True)
+    assert stats['preview'] == ['dest/photos/unknown_date/original.jpg']
+    assert not files()
+    download.assert_not_called()

@@ -568,5 +568,8 @@
   "backup.layout_asset_invalid": "Métadonnées ou nom original non sûrs ou incomplets. Fichiers existants préservés.",
   "backup.layout_download_failed": "Échec du téléchargement ; rapprochement ignoré.",
   "backup.layout_invalid": "Organisation photo inconnue.",
-  "tpl.account.layout_months": "Dossiers par année et mois"
+  "tpl.account.layout_months": "Dossiers par année et mois",
+  "backup.combine_requires_same_layout": "Les organisations personnelle et partagée doivent être identiques pour les réunir.",
+  "tpl.account.combine_photos": "Réunir les bibliothèques dans un dossier photos",
+  "tpl.account.combine_hint": "Utilise photos dans la destination configurée. Les dossiers existants restent intacts. Les conflits de noms arrêtent la copie sauf autorisation explicite des suffixes ID."
 }

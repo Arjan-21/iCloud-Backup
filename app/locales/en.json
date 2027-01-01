@@ -568,5 +568,8 @@
   "backup.layout_asset_invalid": "Photo metadata or the original filename is unsafe or incomplete. Existing files were preserved.",
   "backup.layout_download_failed": "Photo download failed; reconciliation was skipped.",
   "backup.layout_invalid": "Unknown photo layout.",
-  "tpl.account.layout_months": "Folders per year and month"
+  "tpl.account.layout_months": "Folders per year and month",
+  "backup.combine_requires_same_layout": "Combining libraries requires identical personal and shared layouts.",
+  "tpl.account.combine_photos": "Combine both libraries in one photos folder",
+  "tpl.account.combine_hint": "Uses photos inside the configured destination. Existing library folders stay untouched. Original filename conflicts stop safely unless you explicitly permit ID suffixes."
 }

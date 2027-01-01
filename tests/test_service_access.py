@@ -144,3 +144,47 @@ def test_ownership_warning_does_not_hide_shared_folder(monkeypatch):
     assert result[0]['ownership_unknown'] is True
     page = Path('app/templates/account_detail.html').read_text()
     assert ':disabled="selectAllDrive || folder.shared_not_owned"' not in page
+
+
+def test_combined_layout_is_explicit_and_requires_matching_settings():
+    assert not BackupConfigCreate().photos_combine_libraries
+    config = BackupConfigCreate(photos_combine_libraries=True, photos_personal_layout='months', photos_shared_layout='months')
+    assert config.photos_combine_libraries
+    with pytest.raises(ValueError, match='identical'):
+        BackupConfigCreate(photos_combine_libraries=True, photos_personal_layout='months', photos_shared_layout='years')
+
+
+def test_combined_invalid_direct_run_fails_before_apple_access(monkeypatch):
+    factory = Mock(side_effect=AssertionError('No Apple access'))
+    monkeypatch.setattr(service, 'get_session', factory)
+    with pytest.raises(ValueError, match='identical'):
+        bs.run_photos_backup('account@example.test', 'dest', photos_combine_libraries=True,
+                             photos_personal_layout='months', photos_shared_layout='years')
+    factory.assert_not_called()
+
+
+def test_ui_language_does_not_change_legacy_photo_directories(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, 'ui_language','en')
+    monkeypatch.setattr(service, 'get_session',lambda _: SimpleNamespace(photos=SimpleNamespace(all=[])))
+    run = Mock(return_value=(0,set()))
+    monkeypatch.setattr(bs,'_backup_photo_library',run)
+    bs.run_photos_backup('account@example.test','dest')
+    assert run.call_args.args[2].name == 'Mediathek'
+
+
+def test_combined_legacy_uses_common_date_tree_not_german_wrappers(monkeypatch):
+    own = SimpleNamespace(all=[])
+    shared = SimpleNamespace(all=[])
+    photos = SimpleNamespace(_get_root_library=lambda: own)
+    monkeypatch.setattr(service, 'get_session',lambda _: SimpleNamespace(photos=photos))
+    monkeypatch.setattr(bs,'_open_shared_photo_library',lambda *args:shared)
+    from app.services import photo_layout
+    run = Mock(return_value=0)
+    monkeypatch.setattr(photo_layout,'backup',run)
+    result=bs.run_photos_backup('account@example.test','dest',include_family=True,
+                                shared_library_id='SharedSync-family',photos_combine_libraries=True)
+    assert result['errors']==0
+    assert len(run.call_args_list)==2
+    for call in run.call_args_list:
+        assert call.args[3]=='dates' and call.kwargs['combined'] is True
