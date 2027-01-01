@@ -129,6 +129,10 @@ python -m unittest discover -s .github/scripts -p 'test_*.py'
 actionlint
 ```
 
+Install ShellCheck and keep it on `PATH` when running actionlint locally.
+GitHub Ubuntu runners include ShellCheck, so validating without it misses
+embedded-shell diagnostics that CI will enforce.
+
 The cleanup tests run the actual workflow JavaScript against a fake GitHub API
 using Node.js; they do not delete remote assets. The release-version tests cover
 an empty fork, numeric version ordering and ignoring dev tags. Docker checks
