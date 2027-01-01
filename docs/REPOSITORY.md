@@ -1,5 +1,9 @@
 # Repository workflow and security review
 
+Current dev-label design: [Build without pull_request_target](LABEL-WORKFLOW.md).
+It replaces the earlier event-policy activation instructions below. Keep that
+event blocked; the sections below retain the prior implementation history.
+
 This fork uses English as its default and fallback language. Legacy
 `UI_LANGUAGE=de` is accepted and normalized to English; the German catalog has
 been removed. French, Italian and Spanish remain available. Existing on-disk

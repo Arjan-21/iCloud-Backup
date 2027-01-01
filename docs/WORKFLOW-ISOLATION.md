@@ -1,5 +1,9 @@
 # Build/publication privilege separation
 
+Current dev-label design: [Build without pull_request_target](LABEL-WORKFLOW.md).
+It replaces the earlier event-policy activation instructions below. Keep that
+event blocked; the sections below retain the prior implementation history.
+
 Both dev and stable workflows now have a read-only build job and a separate
 publisher on a fresh runner. The publisher does not check out the application,
 run its tests, build a Dockerfile or start a container.
