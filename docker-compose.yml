@@ -14,9 +14,9 @@ services:
       - ${BACKUP_PATH:-./backups}:/backups
       - ${CONFIG_PATH:-./config}:/config
       - ${ARCHIVE_PATH:-./archive}:/archive
-      # Netzwerkfreigaben (SMB/NFS): Freigabe dauerhaft auf dem Host mounten
-      # (kein x-systemd.automount/idle-timeout) und mit rslave einbinden,
-      # damit ein Remount auf dem Host im laufenden Container ankommt:
+      # Network shares (SMB/NFS): mount persistently on the host
+      # (without x-systemd.automount/idle-timeout) and bind with rslave
+      # so host remounts propagate into the running container:
       # - type: bind
       #   source: /mnt/share/icloud_backup
       #   target: /backups
@@ -26,9 +26,9 @@ services:
       - TZ=${TZ:-Europe/Berlin}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       - BACKUP_TIMEOUT_SECONDS=${BACKUP_TIMEOUT_SECONDS:-21600}
-      - UI_LANGUAGE=${UI_LANGUAGE:-de}  # de, en, fr, it oder es
-      # Benachrichtigungen (Pushover) werden in der Web-Oberfläche unter
-      # "Einstellungen" konfiguriert und in /config/config.yaml gespeichert.
-      # - AUTH_PASSWORD=mein-sicheres-passwort  # If not set, a random password is logged on startup
+      - UI_LANGUAGE=${UI_LANGUAGE:-en}  # en, fr, it or es; legacy de maps to en
+      # Pushover notifications are configured in the web UI under
+      # Settings and persisted in /config/config.yaml.
+      # - AUTH_PASSWORD=your-secure-password  # If not set, a random password is logged on startup
       # - SECRET_KEY=...  # Optional; falls back to AUTH_PASSWORD if not set
-      # - ICLOUD_SECRET_KEY=...  # Optional; Schlüssel für optional gespeicherte iCloud-Passwörter (Fallback: SECRET_KEY, AUTH_PASSWORD)
+      # - ICLOUD_SECRET_KEY=...  # Optional; Key for optionally stored iCloud passwords (Fallback: SECRET_KEY, AUTH_PASSWORD)

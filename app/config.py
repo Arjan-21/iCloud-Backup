@@ -19,14 +19,17 @@ class Settings(BaseSettings):
     cookie_directory: Path = Path("/config/sessions")
     log_level: str = "INFO"
     backup_timeout_seconds: int = Field(default=21600, ge=60)
-    ui_language: Literal["de", "en", "fr", "it", "es"] = "de"
+    ui_language: Literal["en", "fr", "it", "es"] = "en"
 
     model_config = {"env_prefix": ""}
 
     @field_validator("ui_language", mode="before")
     @classmethod
     def _normalize_ui_language(cls, value):
-        return value.strip().lower() if isinstance(value, str) else value
+        if isinstance(value, str):
+            value = value.strip().lower()
+            return "en" if value == "de" else value
+        return value
 
     def ensure_directories(self) -> None:
         self.config_path.mkdir(parents=True, exist_ok=True)

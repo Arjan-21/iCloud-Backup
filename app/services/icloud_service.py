@@ -926,10 +926,9 @@ def get_notes(apple_id: str) -> dict | None:
     if api is None:
         return None
 
-    # pyicloud cached Anhang-Metadaten samt signierter Download-URLs im
-    # Speicher. Die Signaturen laufen nach wenigen Stunden ab, daher liefert
-    # eine wiederverwendete Session beim nächsten Lauf nur noch 410 Gone.
-    # Cache vor jedem Abruf leeren, damit frische URLs geholt werden.
+    # pyicloud caches attachment metadata and signed download URLs in memory.
+    # Signatures expire after a few hours; clear the cache before each fetch
+    # so reused sessions receive fresh URLs instead of HTTP 410 responses.
     att_cache = getattr(getattr(api, "notes", None), "_attachment_meta_cache", None)
     if isinstance(att_cache, dict):
         att_cache.clear()

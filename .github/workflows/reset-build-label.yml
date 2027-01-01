@@ -1,0 +1,67 @@
+name: Reset dev build
+on:
+  pull_request_target:
+    branches: [main]
+    types: [synchronize, closed]
+permissions: {}
+jobs:
+  cleanup:
+    if: github.event.action == 'synchronize' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: dev-image-${{ github.event.number }}
+      cancel-in-progress: true
+    permissions:
+      pull-requests: write
+      packages: write
+      contents: write
+    steps:
+      # Never check out or execute PR code in this privileged workflow.
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const number = context.payload.number;
+            const pr = (await github.rest.pulls.get({owner, repo, pull_number: number})).data;
+            if (context.payload.action === 'synchronize' &&
+                pr.head.sha !== context.payload.pull_request.head.sha) return;
+            const label = pr.labels.find(label => label.name.toLowerCase() === 'build');
+            if (label) {
+              await github.rest.issues.removeLabel({owner, repo, issue_number: number, name: label.name});
+            }
+            // A new commit resets approval only; retain its previous dev builds.
+            if (context.payload.action !== 'closed' || !pr.merged) return;
+            const scope = context.payload.repository.owner.type === 'Organization' ? 'orgs' : 'users';
+            const route = `/${scope}/${owner}/packages/container/${encodeURIComponent(repo.toLowerCase())}/versions`;
+            let versions;
+            try {
+              versions = await github.paginate(`GET ${route}`, {per_page: 100});
+            } catch (error) {
+              if (error.status === 404) versions = []; // No dev package yet.
+              else throw error;
+            }
+            const tag = `dev-pr-${number}`;
+            const temporaryTag = value => value === tag || new RegExp(`^${tag}-[0-9a-f]{40}$`).test(value);
+            for (const version of versions) {
+              const tags = version.metadata?.container?.tags || [];
+              // Never delete a version carrying a stable or another PR's tag.
+              if (tags.some(temporaryTag) && tags.every(temporaryTag)) {
+                await github.request(`DELETE ${route}/${version.id}`);
+                core.info(`Removed ${tag} package version ${version.id}`);
+              }
+            }
+            const releases = await github.paginate(github.rest.repos.listReleases, {owner, repo, per_page: 100});
+            for (const release of releases) {
+              if (release.prerelease && temporaryTag(release.tag_name)) {
+                await github.rest.repos.deleteRelease({owner, repo, release_id: release.id});
+              }
+            }
+            const refs = await github.paginate(github.rest.git.listMatchingRefs, {owner, repo, ref: `tags/${tag}`, per_page: 100});
+            const protectedTags = new Set(releases.filter(r => !r.prerelease).map(r => r.tag_name));
+            for (const ref of refs) {
+              const name = ref.ref.replace(/^refs\/tags\//, '');
+              if (temporaryTag(name) && !protectedTags.has(name)) {
+                await github.rest.git.deleteRef({owner, repo, ref: `tags/${name}`});
+              }
+            }

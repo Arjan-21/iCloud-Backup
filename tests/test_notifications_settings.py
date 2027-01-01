@@ -127,7 +127,7 @@ async def test_test_endpoint_pushover_requires_credentials(client):
     assert res.status_code == 200
     body = res.json()
     assert body["success"] is False
-    assert "Token" in body["message"] or "User-Key" in body["message"]
+    assert "token" in body["message"].lower() or "user key" in body["message"].lower()
 
 
 @pytest.mark.asyncio

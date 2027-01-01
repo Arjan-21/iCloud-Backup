@@ -101,7 +101,7 @@ tests). Construct with `authenticate=False` to suppress keyring/password login.
 A 421 gets one retry with a fresh copy; pending 2FA must remain untouched. Both
 discovery routes run off the event loop and expose failures as HTTP 503.
 
-Mediathek discovery uses `pyicloud.services.photos.client.PhotosCloudKitClient.zones_list()` for private and
+Photo-library discovery uses `pyicloud.services.photos.client.PhotosCloudKitClient.zones_list()` for private and
 shared scopes after the Photos PCS handshake. Do not initialize `api.photos`
 just to list libraries: pyicloud 2026.10.1 eagerly checked the asset index there;
 2026.11.2 defers that check until `photos.all`/the root library is accessed.
@@ -219,39 +219,35 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
 | `ARCHIVE_PATH` | `./archive` | Host path for archived files (sync policy = "archive") |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 | `BACKUP_TIMEOUT_SECONDS` | `21600` | Per-account worker deadline including final storage scans; minimum 60 seconds |
-| `UI_LANGUAGE` | `de` | UI language: `de`, `en`, `fr`, `it` or `es` |
+| `UI_LANGUAGE` | `en` | UI language: `en`, `fr`, `it` or `es`; legacy `de` maps to English |
 | `TZ` | `Europe/Berlin` | Container timezone |
 
 > Pushover notification settings are stored in `/config/config.yaml` and
-> configured via the web UI (Einstellungen), not via environment variables.
+> configured via the web UI (Settings), not via environment variables.
 
 ## UI Language (i18n)
 
-- All user-facing strings (templates, Alpine/JS code, API messages, status and log text) live in `app/locales/<lang>.json` (`de`, `en`, `fr`, `it`, `es`). German is the source and the fallback for missing keys. Never hardcode UI text in code.
+- All user-facing strings (templates, Alpine/JS code, API messages, status and log text) live in `app/locales/<lang>.json` (`en`, `fr`, `it`, `es`). English is the source and the fallback for missing keys. Never hardcode UI text in code.
 - Python: `from app.i18n import t`, then `t("key", name=value)` with `{name}` placeholders. Templates have `t()` as a Jinja global. Call `t()` at call time, not in module-level constants, so the active language applies.
 - Frontend: keys starting with `js.` are sent to the browser as `window.I18N`; use the global `t('js.key', {name: value})` in inline scripts and Alpine expressions (no Jinja inside `<script>` blocks). Dates use `t('js.date_locale')`.
 - Add every new key to **all** catalogs, in the same order, with identical `{placeholders}` and `%s`/`%d` log specifiers; `tests/test_i18n.py` enforces this. Never put a literal `%` into a log format string.
 - A new language needs its catalog plus an entry in the `ui_language` `Literal` in `app/config.py`; a test checks that both match.
-- Tests run in German: `tests/conftest.py` pins `settings.ui_language = "de"`. Tests for English set it themselves via `monkeypatch`.
+- Tests run in English: `tests/conftest.py` pins `settings.ui_language = "en"`. Language-specific tests select their language with `monkeypatch`.
 - Message text stored in `/config/config.yaml` (e.g. `status_message`) keeps the language it was written in.
 
 ## Changelog & Release Process
 
-- `dependency-update.yml` checks PyPI daily at 06:00 UTC against the exact
-  requirements pin. A new candidate must build and pass the tests in its image.
-  On success the workflow commits the pin/changelog to the default branch and
-  atomically pushes the next patch tag, then explicitly dispatches the Docker
-  release workflow (GITHUB_TOKEN tag pushes do not trigger it). Failed checks
-  produce a review PR and a failed Action. Do not force-push the default branch
-  or release tags. Publication is retried if an automatic tag remains unreleased.
-  `docker-publish.yml` publishes production images and the GitHub release after
-  its own build, tests and smoke test. These workflows never deploy containers.
-- **CHANGELOG.md** follows the [Keep a Changelog](https://keepachangelog.com/) format.
-- Write changelog entries and generated release notes in English.
-- New features and fixes go under `## [Unreleased]` until a version tag is created.
-- When tagging a release (`git tag v1.0.0`), rename `[Unreleased]` to `[1.0.0] - YYYY-MM-DD` and add a new empty `[Unreleased]` section above.
-- The CI workflow (`docker-publish.yml`) automatically combines `DOCKERHUB.md` + the two most recent changelog sections into the Docker Hub description. The full changelog links back to GitHub.
-- Docker Hub has a 25,000 character limit for the full description.
+- See `docs/REPOSITORY.md` for checks, releases, dev cleanup and rulesets.
+- One small `Repository checks` job runs on PRs. `Build` explicitly requests a
+  tested amd64 dev image and prerelease; new commits remove only the label.
+- Merging to `main` repeats checks and image tests before creating a stable
+  patch release; cleanup removes only the merged PR's temporary assets.
+- Dependabot proposes updates; never commit dependencies directly to `main`.
+- Keep release notes and changelog entries in English. Automatic releases use
+  generated GitHub notes and do not rewrite the changelog.
+- Preserve existing backup paths during translation; path changes require a
+  separate migration design and explicit user agreement.
+- Do not push or publish without the user's explicit instruction.
 
 ## Common Pitfalls
 
@@ -275,4 +271,4 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
 - **Log level changes:** `LOG_LEVEL` env var is applied at startup via `config.py`. The log handler uses a ring buffer (`log_handler.py`) that captures all levels.
 - **Special characters in folder names:** `#`, `%`, `?`, `&`, `+` in iCloud Drive folder or file names can cause 404 errors during download. `_open_drive_node()` provides fallback strategies, but renaming the folder is the safest fix.
 - **Health endpoint:** `/health` checks that `/backups`, `/config` and `/archive` are readable (in a worker thread with a 3 s timeout, reusing a still-pending check) and returns HTTP 503 otherwise. Keep it cheap: read at most one directory entry per path, never walk the tree.
-- **Notifications:** Only Pushover is supported. Configuration lives in `/config/config.yaml` (managed via the web UI under *Einstellungen*), not in environment variables.
+- **Notifications:** Only Pushover is supported. Configuration lives in `/config/config.yaml` (managed via the web UI under *Settings*), not in environment variables.

@@ -1,0 +1,123 @@
+name: Dev image on build label
+on:
+  pull_request_target:
+    branches: [main]
+    types: [labeled]
+permissions: {}
+jobs:
+  build:
+    if: >-
+      github.actor == github.repository_owner &&
+      contains(fromJSON('["Build", "build"]'), github.event.label.name) &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: dev-image-${{ github.event.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      pull-requests: read
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Image metadata
+        id: image
+        env:
+          PR_NUMBER: ${{ github.event.number }}
+        run: |
+          echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          cache-from: type=gha,scope=stable
+          load: true
+          push: false
+          tags: |
+            ${{ steps.image.outputs.name }}:dev-pr-${{ github.event.number }}
+            ${{ steps.image.outputs.name }}:dev-pr-${{ github.event.number }}-${{ github.event.pull_request.head.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.event.pull_request.head.sha }}
+          build-args: |
+            APP_VERSION=dev-pr-${{ github.event.number }}
+            APP_COMMIT=${{ github.event.pull_request.head.sha }}
+            APP_BUILD_DATE=${{ steps.image.outputs.date }}
+      - name: Test the built dev image
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          PR_NUMBER: ${{ github.event.number }}
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/tests:/app/tests:ro" \
+            -v "$GITHUB_WORKSPACE/pytest.ini:/app/pytest.ini:ro" \
+            -v "$GITHUB_WORKSPACE/requirements-dev.txt:/app/requirements-dev.txt:ro" \
+            --entrypoint sh "$IMAGE:dev-pr-$PR_NUMBER" \
+            -c 'pip install --no-cache-dir -r requirements-dev.txt && python -m pytest -q'
+      - name: Smoke test the dev image before publishing
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          PR_NUMBER: ${{ github.event.number }}
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f dev-check >/dev/null 2>&1 || true' EXIT
+          docker run -d --name dev-check -e AUTH_PASSWORD=ci-smoke-only \
+            -p 127.0.0.1:18080:8080 "$IMAGE:dev-pr-$PR_NUMBER"
+          for attempt in {1..30}; do
+            if curl -fsS --max-time 3 http://127.0.0.1:18080/health > /tmp/health.json; then
+              python3 -c 'import json; assert json.load(open("/tmp/health.json"))["status"] == "ok"'
+              curl -fsS --max-time 5 http://127.0.0.1:18080/login -o /tmp/login.html
+              grep -q '<form' /tmp/login.html
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs dev-check
+          exit 1
+      - name: Confirm the label still approves this commit
+        id: approved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+            --jq 'select(.state == "open" and any(.labels[]; (.name | ascii_downcase) == "build")) | .head.sha')
+          if [ "$current" = "$PR_HEAD" ]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        if: steps.approved.outputs.publish == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Push the approved dev image
+        if: steps.approved.outputs.publish == 'true'
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          PR_NUMBER: ${{ github.event.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          docker push "$IMAGE:dev-pr-$PR_NUMBER-$PR_HEAD"
+          docker push "$IMAGE:dev-pr-$PR_NUMBER"
+      - name: Publish the dev prerelease
+        if: steps.approved.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: |
+          tag="dev-pr-$PR_NUMBER-$PR_HEAD"
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.tag_name == \"$tag\") | .id")
+          if [ -z "$published" ]; then
+            gh release create "$tag" --target "$PR_HEAD" --title "Dev PR #$PR_NUMBER" \
+              --notes "Temporary build of PR #$PR_NUMBER at $PR_HEAD. Image: $IMAGE:$tag" --prerelease --latest=false
+          fi

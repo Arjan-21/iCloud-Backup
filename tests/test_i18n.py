@@ -34,7 +34,7 @@ def _placeholders(text):
 
 
 _LANGUAGES = sorted(p.stem for p in _LOCALES.glob("*.json"))
-_TRANSLATIONS = [lang for lang in _LANGUAGES if lang != "de"]
+_TRANSLATIONS = [lang for lang in _LANGUAGES if lang != "en"]
 
 
 def _log_specifiers(text):
@@ -49,12 +49,12 @@ def test_every_supported_language_has_a_catalog():
 
 @pytest.mark.parametrize("lang", _TRANSLATIONS)
 def test_catalogs_have_identical_keys(lang):
-    assert list(_load(lang)) == list(_load("de"))
+    assert list(_load(lang)) == list(_load("en"))
 
 
 @pytest.mark.parametrize("lang", _TRANSLATIONS)
 def test_catalogs_have_identical_placeholders(lang):
-    de, other = _load("de"), _load(lang)
+    de, other = _load("en"), _load(lang)
     mismatched = [
         k for k in de
         if _placeholders(de[k]) != _placeholders(other[k])
@@ -63,7 +63,7 @@ def test_catalogs_have_identical_placeholders(lang):
     assert mismatched == []
 
 
-@pytest.mark.parametrize("lang", _TRANSLATIONS)
+@pytest.mark.parametrize("lang", _LANGUAGES)
 def test_translated_catalog_has_no_german(lang):
     hits = {k: v for k, v in _load(lang).items() if _GERMAN.search(v)}
     assert hits == {}
@@ -75,6 +75,7 @@ def test_invalid_language_is_rejected():
     with pytest.raises(ValueError):
         Settings(ui_language="xx")
     assert Settings(ui_language=" EN ").ui_language == "en"
+    assert Settings(ui_language="de").ui_language == "en"
 
 
 def test_t_formats_placeholders_and_falls_back_to_key(monkeypatch):
@@ -99,7 +100,7 @@ async def en_client(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("lang", _TRANSLATIONS)
+@pytest.mark.parametrize("lang", _LANGUAGES)
 @pytest.mark.parametrize("path", ["/", "/accounts/a@example.com", "/logs", "/settings"])
 async def test_pages_render_without_german(tmp_path, monkeypatch, lang, path):
     async with _client(tmp_path, monkeypatch, lang) as client:
@@ -124,7 +125,7 @@ async def test_api_error_is_english(en_client):
 
 
 @pytest.mark.asyncio
-async def test_german_is_default(tmp_path, monkeypatch):
+async def test_english_is_default(tmp_path, monkeypatch):
     monkeypatch.setattr(config_store, "_CONFIG_FILE", tmp_path / "config.yaml")
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test",
@@ -132,6 +133,6 @@ async def test_german_is_default(tmp_path, monkeypatch):
     ) as client:
         page = await client.get("/")
         detail = (await client.get("/api/accounts/unknown@example.com/2fa/devices")).json()["detail"]
-    assert Settings.model_fields["ui_language"].default == "de"
-    assert '<html lang="de"' in page.text
-    assert detail == _load("de")["api.accounts.not_found"]
+    assert Settings.model_fields["ui_language"].default == "en"
+    assert '<html lang="en"' in page.text
+    assert detail == _load("en")["api.accounts.not_found"]

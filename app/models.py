@@ -23,6 +23,6 @@ class DriveConfigMode(str, enum.Enum):
 
 
 class SyncPolicy(str, enum.Enum):
-    KEEP = "keep"          # Lokal behalten, auch wenn remote gelöscht
-    DELETE = "delete"      # Lokal löschen, wenn remote gelöscht
-    ARCHIVE = "archive"   # In Archiv-Ordner verschieben
+    KEEP = "keep"          # Keep locally when deleted remotely
+    DELETE = "delete"      # Delete locally when deleted remotely
+    ARCHIVE = "archive"   # Move to the archive directory

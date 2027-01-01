@@ -275,7 +275,7 @@ def test_partial_success_retries_completion_without_consuming_code_twice(api):
     api.request_challenge("push")
     api.trust_session.side_effect = None
     api.trust_session.return_value = False
-    with pytest.raises(SessionCompletionRequired, match="Code akzeptiert"):
+    with pytest.raises(SessionCompletionRequired, match="Code accepted"):
         api.validate_selected_code("123456")
     assert api.code_verified
     api._validate_token.return_value = {"hsaTrustedBrowser": True}
@@ -299,7 +299,7 @@ def test_invalid_input_never_reaches_apple(api, code):
 
 
 def test_validation_without_channel_is_rejected(api):
-    with pytest.raises(ValueError, match="zuerst"):
+    with pytest.raises(ValueError, match="first"):
         api.validate_selected_code("123456")
     api.session.post.assert_not_called()
 
@@ -333,7 +333,7 @@ def test_real_srp_login_suppresses_both_automatic_channels(api, monkeypatch):
 def test_expired_challenge_does_not_consume_code(api):
     api.request_challenge("push")
     api.auth_started_at -= 601
-    with pytest.raises(ValueError, match="abgelaufen"):
+    with pytest.raises(ValueError, match="expired"):
         api.validate_selected_code("123456")
     api.session.post.assert_not_called()
 

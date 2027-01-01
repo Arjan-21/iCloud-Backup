@@ -24,13 +24,13 @@ def test_cache_roundtrip(temp_config):
         "available_bytes": 3766,
         "used_percent": 24.6,
         "quota_over": False,
-        "media": [{"key": "photos", "label": "Fotos", "color": "#fff", "usage_bytes": 1234}],
+        "media": [{"key": "photos", "label": "Photos", "color": "#fff", "usage_bytes": 1234}],
     }
     storage_cache.save_cache(apple_id, payload)
 
     loaded = storage_cache.load_cache(apple_id)
     assert loaded["used_bytes"] == 1234
-    assert loaded["media"][0]["label"] == "Fotos"
+    assert loaded["media"][0]["label"] == "Photos"
     assert "fetched_at" in loaded and loaded["fetched_at"]
 
 
