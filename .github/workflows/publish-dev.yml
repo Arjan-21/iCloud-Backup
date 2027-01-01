@@ -1,0 +1,135 @@
+name: Publish approved dev build
+'on':
+  workflow_run:
+    workflows:
+    - Dev image on build label
+    types:
+    - completed
+permissions: {}
+concurrency:
+  group: dev-publication-and-cleanup
+  cancel-in-progress: false
+jobs:
+  publish:
+    name: Publish verified image (no PR execution)
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      packages: write
+      pull-requests: read
+      actions: read
+    steps:
+    - name: Verify trusted builder and owner approval
+      id: request
+      uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+      with:
+        script: |
+          const {owner, repo} = context.repo;
+          const trigger = context.payload.workflow_run;
+          const run = (await github.rest.actions.getWorkflowRun({owner, repo, run_id: trigger.id})).data;
+          if (run.run_attempt !== trigger.run_attempt || run.event !== 'pull_request' || run.conclusion !== 'success' ||
+              run.path !== '.github/workflows/build-label.yml' || run.head_repository?.full_name !== `${owner}/${repo}` ||
+              run.actor?.login !== owner || (run.triggering_actor?.login || run.actor?.login) !== owner) return;
+          if (run.pull_requests.length !== 1) return;
+          const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt,
+            {owner, repo, run_id: run.id, attempt_number: run.run_attempt, per_page: 100});
+          if (!jobs.some(job => job.name === 'Build and test (read only)' && job.conclusion === 'success')) return;
+          const number = run.pull_requests[0].number;
+          const pr = (await github.rest.pulls.get({owner, repo, pull_number: number})).data;
+          if (pr.state !== 'open' || pr.base.ref !== context.payload.repository.default_branch ||
+              pr.head.repo?.full_name !== `${owner}/${repo}` || pr.head.sha !== run.head_sha ||
+              !pr.labels.some(label => label.name.toLowerCase() === 'build')) return;
+          // An attacker must not replace the label-only builder with arbitrary workflow code.
+          // A PR changing this workflow must first merge that change through owner review.
+          const file = async ref => (await github.rest.repos.getContent({owner, repo, path: run.path, ref})).data;
+          const [head, trusted] = await Promise.all([file(pr.head.sha), file(context.payload.repository.default_branch)]);
+          if (head.type !== 'file' || trusted.type !== 'file' || head.sha !== trusted.sha) {
+            core.notice('Builder differs from main. Update the PR branch before requesting Build.');
+            return;
+          }
+          core.setOutput('publish', 'true');
+          core.setOutput('number', String(number));
+          core.setOutput('head', pr.head.sha);
+    - name: Image metadata
+      id: image
+      env:
+        PR_NUMBER: ${{ steps.request.outputs.number }}
+      run: |
+        echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      if: steps.request.outputs.publish == 'true'
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: tested-image-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+        path: ${{ runner.temp }}/tested-image
+        run-id: ${{ github.event.workflow_run.id }}
+        github-token: ${{ github.token }}
+      if: steps.request.outputs.publish == 'true'
+    - name: Load the image without executing it
+      env:
+        IMAGE: ${{ steps.image.outputs.name }}
+        EXPECTED_SHA: ${{ steps.request.outputs.head }}
+        TAG: dev-pr-${{ steps.request.outputs.number }}-${{ steps.request.outputs.head }}
+        PR_NUMBER: ${{ steps.request.outputs.number }}
+      run: |
+        docker load --input "$RUNNER_TEMP/tested-image/image.tar"
+        docker image inspect "$IMAGE:$TAG" | python3 -c 'import json,os,sys; image=json.load(sys.stdin)[0]; assert image["Config"]["Labels"]["org.opencontainers.image.revision"] == os.environ["EXPECTED_SHA"], "Unexpected image revision"'
+        docker tag "$IMAGE:$TAG" "$IMAGE:dev-pr-${PR_NUMBER}"
+      if: steps.request.outputs.publish == 'true'
+    - name: Confirm the label still approves this commit
+      id: approved
+      if: steps.request.outputs.publish == 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ steps.request.outputs.number }}
+        PR_HEAD: ${{ steps.request.outputs.head }}
+      run: |
+        current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+          --jq 'select(.state == "open" and any(.labels[]; (.name | ascii_downcase) == "build")) | .head.sha')
+        if [ "$current" = "$PR_HEAD" ]; then
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+        fi
+    - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+      if: steps.request.outputs.publish == 'true' && (steps.approved.outputs.publish == 'true')
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    - name: Push the approved dev image
+      if: steps.request.outputs.publish == 'true' && (steps.approved.outputs.publish == 'true')
+      env:
+        IMAGE: ${{ steps.image.outputs.name }}
+        PR_NUMBER: ${{ steps.request.outputs.number }}
+        PR_HEAD: ${{ steps.request.outputs.head }}
+      run: |
+        docker push "$IMAGE:dev-pr-$PR_NUMBER-$PR_HEAD"
+        docker push "$IMAGE:dev-pr-$PR_NUMBER"
+    - name: Confirm the label still approves this commit
+      id: release_approved
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ steps.request.outputs.number }}
+        PR_HEAD: ${{ steps.request.outputs.head }}
+      run: |
+        current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+          --jq 'select(.state == "open" and any(.labels[]; (.name | ascii_downcase) == "build")) | .head.sha')
+        if [ "$current" = "$PR_HEAD" ]; then
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+        fi
+      if: steps.request.outputs.publish == 'true'
+    - name: Publish the dev prerelease
+      if: steps.request.outputs.publish == 'true' && (steps.release_approved.outputs.publish == 'true')
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ steps.request.outputs.number }}
+        PR_HEAD: ${{ steps.request.outputs.head }}
+        IMAGE: ${{ steps.image.outputs.name }}
+      run: |
+        tag="dev-pr-$PR_NUMBER-$PR_HEAD"
+        published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+          --jq ".[] | select(.tag_name == \"$tag\") | .id")
+        if [ -z "$published" ]; then
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$PR_HEAD" --title "Dev PR #$PR_NUMBER" \
+            --notes "Temporary build of PR #$PR_NUMBER at $PR_HEAD. Image: $IMAGE:$tag" --prerelease --latest=false
+        fi

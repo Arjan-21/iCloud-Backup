@@ -16,13 +16,13 @@ const calls = [];
 const context = {repo: {owner: 'owner', repo: 'repo'}, payload: {
   number: 7, action: data.action || 'closed',
   pull_request: {head: {sha: data.eventSha || 'current'}},
-  repository: {owner: {type: 'User'}}
+  repository: {owner: {type: 'User'}, default_branch: 'main'}, commits: [{id:'merged'}]
 }};
 const github = {
   rest: {
-    pulls: {get: async () => ({data: {head: {sha: 'current'}, labels: [{name: 'Build'}], merged: true}})},
+    pulls: {get: async () => ({data: {number:7, base:{ref:data.base||'main'}, merge_commit_sha:data.mergeSha||'merged', head: {sha: 'current'}, labels: [{name: 'Build'}], merged: data.merged ?? true}})},
     issues: {removeLabel: async args => calls.push(['label', args.name])},
-    repos: {listReleases: 'releases', deleteRelease: async args => calls.push(['release', args.release_id])},
+    repos: {listPullRequestsAssociatedWithCommit: 'associated', listReleases: 'releases', deleteRelease: async args => calls.push(['release', args.release_id])},
     git: {listMatchingRefs: 'refs', deleteRef: async args => calls.push(['ref', args.ref])}
   },
   paginate: async route => {
@@ -30,6 +30,7 @@ const github = {
       if (data.packageError) throw {status: data.packageError};
       return data.versions || [];
     }
+    if (route === 'associated') return [{number:7, merged_at:'now', merge_commit_sha:'merged',base:{ref:'main'}}];
     return route === 'releases' ? data.releases || [] : data.refs || [];
   },
   request: async route => calls.push(['package', route.split('/').pop()])
@@ -53,12 +54,6 @@ def version(number, *tags):
 
 
 class DevCleanupTests(unittest.TestCase):
-    def test_new_commit_removes_only_label(self):
-        self.assertEqual(run(action='synchronize', versions=[version(1, TAG)]), [['label', 'Build']])
-
-    def test_delayed_old_commit_event_does_not_remove_new_approval(self):
-        self.assertEqual(run(action='synchronize', eventSha='old'), [])
-
     def test_merge_removes_only_this_pr_temporary_assets(self):
         calls = run(versions=[version(1, TAG, 'dev-pr-7'), version(2, 'dev-pr-8'),
                               version(3, TAG, 'latest'), version(4)],
@@ -82,3 +77,8 @@ class DevCleanupTests(unittest.TestCase):
         calls = run(releases=[{'id': 6, 'tag_name': TAG, 'prerelease': False}],
                     refs=[{'ref': 'refs/tags/' + TAG}])
         self.assertEqual(calls, [['label', 'Build']])
+
+    def test_only_confirmed_merge_to_default_branch_is_cleaned(self):
+        for fixture in ({'merged': False}, {'mergeSha': 'different'}, {'base': 'other'}):
+            with self.subTest(fixture=fixture):
+                self.assertEqual(run(**fixture), [])
