@@ -14,7 +14,7 @@ Back up your **iCloud Drive** and **iCloud Photos** automatically with a simple 
 - Etag caching for fast incremental backups
 - Live progress, backup duration & built-in log viewer
 - Pushover push notifications for backup errors and expiring tokens
-- Multi-arch: `linux/amd64` and `linux/arm64`
+- Platform: `linux/amd64` (Unraid)
 
 ## Quick Start
 
@@ -23,7 +23,7 @@ Back up your **iCloud Drive** and **iCloud Photos** automatically with a simple 
 version: "3.8"
 services:
   icloud-backup:
-    image: michis0806/icloud-backup-docker:latest
+    image: ghcr.io/arjan-21/icloud-backup:latest
     container_name: icloud-backup
     restart: unless-stopped
     ports:
@@ -57,7 +57,7 @@ Open **http://localhost:8080** and log in.
 | `ARCHIVE_PATH` | `./archive` | Host path for archived files (sync policy "archive"). |
 | `TZ` | `Europe/Berlin` | Container timezone. |
 
-> Pushover notifications are configured in the web UI under **Einstellungen**
+> Pushover notifications are configured in the web UI under **Settings**
 > and stored in `/config/config.yaml`.
 
 ## Volumes
@@ -70,7 +70,7 @@ Open **http://localhost:8080** and log in.
 
 ## How It Works
 
-1. **Add account** – Enter your Apple ID and app-specific password, confirm 2FA (device push or SMS)
+1. **Add account** – Enter your Apple ID and regular Apple Account password, confirm 2FA (device push or SMS)
 2. **Configure** – Select folders/photos, set exclusions, choose schedule and sync policy
 3. **Back up** – Run manually or let the scheduler handle it
 
@@ -86,9 +86,9 @@ Session tokens are cached so you don't need to re-authenticate on every run. 2FA
 
 ## Synology NAS
 
-Works great on Synology NAS via Container Manager, SSH, or Portainer. See the [full documentation](https://github.com/michis0806/iCloud-Backup-Docker) for detailed Synology setup instructions.
+Works great on Synology NAS via Container Manager, SSH, or Portainer. See the [full documentation](https://github.com/Arjan-21/iCloud-Backup) for detailed Synology setup instructions.
 
 ## Links
 
-- [GitHub Repository](https://github.com/michis0806/iCloud-Backup-Docker)
+- [GitHub Repository](https://github.com/Arjan-21/iCloud-Backup)
 - [Create an App-Specific Password](https://support.apple.com/en-us/102654)

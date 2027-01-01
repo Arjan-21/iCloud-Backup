@@ -1,8 +1,8 @@
-"""Minimal message catalog for the UI language (UI_LANGUAGE = de | en | fr | it | es).
+"""Minimal message catalog for the UI language (UI_LANGUAGE = en | fr | it | es).
 
 Catalogs live in app/locales/<lang>.json as flat ``key -> message`` maps with
 ``{placeholder}`` fields. Keys starting with ``js.`` are also sent to the
-browser (see ``js_messages``). German is the fallback for missing keys.
+browser (see ``js_messages``). English is the fallback for missing keys.
 """
 
 import json
@@ -12,7 +12,7 @@ from pathlib import Path
 from app.config import settings
 
 _LOCALES_DIR = Path(__file__).parent / "locales"
-_FALLBACK = "de"
+_FALLBACK = "en"
 _JS_PREFIX = "js."
 
 

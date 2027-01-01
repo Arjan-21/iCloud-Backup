@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Use English as the default/fallback UI and log language; legacy `de` selects English.
+- Replace upstream publishing with checked fork releases and explicit PR dev builds on GHCR.
+- Reset the Build label on new commits; clean merged PR dev images, tags and prereleases.
+- Add one lightweight PR check, pinned Actions, cleanup/version tests and a rules audit.
+- Propose dependency updates through Dependabot instead of committing releases directly to main.
+
+
 ## [0.15.16] - 2027-01-01
 
 ### Changed

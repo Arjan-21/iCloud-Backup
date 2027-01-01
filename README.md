@@ -2,6 +2,8 @@
 
 A Docker-based backup service for **iCloud Drive**, **iCloud Photos**, **iCloud Contacts** and **iCloud Calendars** with a user-friendly web interface.
 
+Upstream project: [michis0806/iCloud-Backup-Docker](https://github.com/michis0806/iCloud-Backup-Docker).
+
 ## Features
 
 - **Multi-Account Support** – Manage and back up multiple iCloud accounts
@@ -26,8 +28,8 @@ A Docker-based backup service for **iCloud Drive**, **iCloud Photos**, **iCloud 
 
 ```bash
 # Clone the repository
-git clone https://github.com/michis0806/iCloud-Backup-Docker.git
-cd iCloud-Backup-Docker
+git clone https://github.com/Arjan-21/iCloud-Backup.git
+cd iCloud-Backup
 
 # Start the container
 docker compose up -d
@@ -44,25 +46,25 @@ docker logs icloud-backup
 To set a fixed password, add `AUTH_PASSWORD` to your environment (see [Configuration](#configuration)).
 
 
-## Version & Build prüfen
+## Check version and build
 
-Damit du auf der Synology sofort siehst, ob der richtige Build läuft:
+To verify the running build on your NAS:
 
 ```bash
-# 1) Welche Image-Tags gibt es lokal?
-docker images michis0806/icloud-backup-docker
+# 1) Which image tags are available locally?
+docker images ghcr.io/arjan-21/icloud-backup
 
-# 2) Welche Build-Metadaten hat der laufende Container?
+# 2) Which build metadata does the running container have?
 docker inspect icloud-backup --format '{{ index .Config.Env }}' | tr ' ' '\n' | rg '^APP_'
 
-# 3) Was meldet die App selbst?
+# 3) What does the app report?
 curl -s http://<NAS-IP>:8080/health
 ```
 
-Die `/health`-Antwort enthält `build.version`, `build.commit` und `build_date`.
-Sind `/backups`, `/config` oder `/archive` nicht lesbar, antwortet `/health` mit
-HTTP 503 und nennt die betroffenen Pfade unter `storage`.
-Zusätzlich wird die Version in der Web-UI im Footer angezeigt.
+The `/health` response includes `build.version`, `build.commit` and `build.build_date`.
+If `/backups`, `/config` or `/archive` is unreadable, `/health` returns
+HTTP 503 and lists the affected paths under `storage`.
+The web UI footer also shows the version.
 
 ## Configuration
 
@@ -79,11 +81,11 @@ Zusätzlich wird die Version in der Web-UI im Footer angezeigt.
 | `CONFIG_PATH` | `./config` | Host path for configuration & sessions |
 | `LOG_LEVEL` | `INFO` | Log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
 | `BACKUP_TIMEOUT_SECONDS` | `21600` | Maximum runtime per account in seconds, including final storage scans (6 hours; minimum 60). |
-| `UI_LANGUAGE` | `de` | Language of the web UI, status messages and log lines (`de`, `en`, `fr`, `it` or `es`). Values already stored in `config.yaml` keep the language they were written in. |
+| `UI_LANGUAGE` | `en` | Language of the web UI, status messages and log lines (`en`, `fr`, `it` or `es`; legacy `de` maps to English). Values already stored in `config.yaml` keep the language they were written in. |
 | `TZ` | `Europe/Berlin` | Timezone |
 
 > Notification settings (Pushover) are configured in the web UI under
-> **Einstellungen** and stored in `/config/config.yaml`. They are no longer
+> **Settings** and stored in `/config/config.yaml`. They are no longer
 > set via environment variables.
 
 ### Volumes
@@ -151,7 +153,7 @@ services:
   icloud-backup:
     build: .
     # Or use the pre-built image:
-    # image: michis0806/icloud-backup-docker:latest
+    # image: ghcr.io/arjan-21/icloud-backup:latest
     container_name: icloud-backup
     restart: unless-stopped
     mem_limit: 512m
@@ -164,9 +166,9 @@ services:
     environment:
       - TZ=${TZ:-Europe/Berlin}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
-      - UI_LANGUAGE=${UI_LANGUAGE:-de}
+      - UI_LANGUAGE=${UI_LANGUAGE:-en}
       # Notifications (Pushover) are configured in the web UI
-      # under "Einstellungen" and stored in /config/config.yaml.
+      # under "Settings" and stored in /config/config.yaml.
       # - AUTH_PASSWORD=my-secure-password
       # - SECRET_KEY=...  # Optional; falls back to AUTH_PASSWORD if not set
 ```
@@ -175,12 +177,12 @@ services:
 
 ### 1. Add an Account
 - Open the web interface and log in
-- Click "Account hinzufügen" (Add Account)
-- Enter your Apple ID and your **regular** account password (app-specific passwords are not supported by pyicloud)
+- Click "Add Account"
+- Enter your Apple ID and your **regular** account password (regular Apple Account passwords are not supported by pyicloud)
 - Confirm the 2FA code from your Apple device, or request an SMS code to a trusted phone number
 
 ### 2. Configure Backup
-- Click "Konfigurieren" (Configure) on the desired account
+- Click "Configure" on the desired account
 - Select backup types: iCloud Drive, Photos, Contacts, and/or Calendars
 - **Drive (Simple):** Select folders via checkboxes
 - **Drive (Advanced):** Enter paths manually (one path per line)
@@ -194,7 +196,7 @@ services:
 - Define exclusions (e.g. `*.tmp`, `.DS_Store`, `node_modules`)
 
 ### 3. Run Backup
-- Manual: Click "Backup jetzt starten" (Start backup now)
+- Manual: Click "Start backup now"
 - Automatic: Enable schedule with a cron expression (default: daily at 2:00 AM)
 
 ## Installation on Synology NAS
@@ -222,7 +224,7 @@ services:
    version: "3.8"
    services:
      icloud-backup:
-       image: michis0806/icloud-backup-docker:latest
+       image: ghcr.io/arjan-21/icloud-backup:latest
        container_name: icloud-backup
        restart: unless-stopped
        mem_limit: 512m
@@ -282,14 +284,16 @@ sudo docker compose up -d
 
 ## Dependency updates
 
-GitHub Actions checks PyPI for a newer pyicloud version daily at 06:00 UTC.
-For a new candidate it builds a Docker test image and runs the compatibility
-suite inside it. Successful validation automatically updates the exact pin,
-adds a changelog entry and creates the next patch-version tag. The release
-workflow then builds and tests the production images before publishing them
-and the GitHub release. Failed candidate checks produce a review PR and a
-failed workflow instead. Publication failures can be retried on a later check.
-Running containers are not automatically updated by these workflows.
+Dependabot proposes dependency and Action updates as PRs weekly. Every PR runs
+one small repository check. Apply `Build` for a tested dev image and prerelease;
+a new commit resets that label. A merge to `main` repeats validation, publishes
+the next patch release and cleans up that PR's dev assets. Publication uses GHCR
+under this fork's owner, not upstream's Docker Hub account.
+
+See [repository workflow and security review](docs/REPOSITORY.md) for the exact
+build lifecycle, runner budget, current rules audit and proposed rulesets.
+
+The fork images become available after its first successful GitHub release run.
 
 ## Tech Stack
 

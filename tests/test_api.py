@@ -108,7 +108,7 @@ class TestAccountsAPI:
     async def test_add_account(self, mock_auth, client):
         mock_auth.return_value = {
             "status": "requires_2fa",
-            "message": "2FA erforderlich",
+            "message": "2FA required",
         }
         res = await client.post(
             "/api/accounts",

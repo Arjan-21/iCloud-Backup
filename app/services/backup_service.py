@@ -2395,8 +2395,7 @@ def run_notes_backup(
                         stats["errors"] += 1
                         att_failed = True
                 if att_failed:
-                    # Hash verwerfen, damit die Anhänge beim nächsten Lauf
-                    # erneut versucht werden statt übersprungen zu werden.
+                    # Drop the hash so failed attachments are retried next run.
                     new_hashes.pop(note_id, None)
 
             stats["downloaded"] += 1

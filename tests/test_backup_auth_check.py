@@ -9,7 +9,7 @@ def test_run_backup_aborts_when_token_expired(monkeypatch):
         "check_connection",
         lambda apple_id: {
             "valid": False,
-            "message": "Token abgelaufen – Zwei-Faktor-Authentifizierung erforderlich.",
+            "message": "Token expired – two-factor authentication required.",
             "requires_2fa": True,
         },
     )
@@ -18,7 +18,7 @@ def test_run_backup_aborts_when_token_expired(monkeypatch):
 
     assert result["success"] is False
     assert result["auth_expired"] is True
-    assert "Token abgelaufen" in result["message"]
+    assert "Token expired" in result["message"]
 
 
 def test_run_backup_aborts_on_connection_error_without_auth_flag(monkeypatch):

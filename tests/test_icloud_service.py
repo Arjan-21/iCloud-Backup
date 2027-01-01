@@ -30,7 +30,7 @@ def test_send_sms_code_explicitly_uses_sms_not_phone_push_mode(monkeypatch, api)
     monkeypatch.setattr(icloud_service, "_sessions", {apple_id: api})
     monkeypatch.setattr(icloud_service, "_trusted_devices", {apple_id: api.trusted_phones()})
     result = icloud_service.send_sms_code(apple_id, 0)
-    assert result == {"success": True, "message": "SMS-Code gesendet."}
+    assert result == {"success": True, "message": "SMS code sent."}
     assert api.session.put.call_args.kwargs["json"] == {"phoneNumber": {"id": 7}, "mode": "sms"}
     api.session.get.assert_not_called()
 

@@ -1174,8 +1174,8 @@ function accountConfig(appleId) {
 
         async submitReauth(withoutPassword = false) {
             if (this.reauthLoading) return;
-            // Erst passwortlos über das gespeicherte Token versuchen; das
-            // Passwort-Formular erscheint nur, wenn Apple es wirklich braucht.
+            // Try the saved token first; show the password form only
+            // when Apple requires a password.
             this.reauthLoading = true;
             this.reauthError = '';
             try {
