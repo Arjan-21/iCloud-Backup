@@ -11,9 +11,9 @@ would be a migration, not a UI translation.
 | Event | Work | Standard Ubuntu jobs |
 | --- | --- | --- |
 | PR opened or updated | Python tests, dependency consistency, release/cleanup tests and Actions lint | 1 |
-| `Build` label added to an in-repository PR | Build one amd64 image, run tests inside it, check health and login, publish dev image and prerelease | 1 |
+| `Build` label added to an in-repository PR | Build one amd64 image, run tests inside it, check health and login, publish dev image and prerelease | 2 |
 | New commit in a PR | Cancel an obsolete dev build and remove `Build`; retain existing dev images/tags/releases | 1 short API job |
-| Merge into main | Repeat repository checks; build/test/smoke one amd64 image and publish that same image as stable | 2 |
+| Merge into main | Repeat repository checks; build/test/smoke one amd64 image and publish that same image as stable | 3 |
 | PR merged | Remove `Build` and this PR's dev images, tags and prereleases | 1 short API job |
 
 Obsolete PR checks are cancelled. Builds have timeouts and use cached layers
@@ -46,13 +46,13 @@ merging retains them. Stable tags/releases, other PRs and image versions carryin
 non-dev tags are protected by cleanup filters. Unexpected API/permission errors
 fail visibly instead of reporting successful cleanup. Re-running cleanup is safe.
 
-Cleanup uses a trusted `pull_request_target` workflow with no checkout. The dev
-build also uses the trusted target workflow, checks out only a same-repository
-PR SHA with Git credentials disabled, and runs its application/tests only inside
-Docker without passing GitHub credentials into the container. Registry login
-happens after tests and smoke checks. Current PR head/label are checked before
-publication. Treat applying `Build` as approval to execute the PR's Dockerfile.
-External Actions are pinned to commit SHAs and kept current by Dependabot.
+Cleanup uses a trusted `pull_request_target` workflow with no checkout. Dev and
+stable image builds now run with read-only repository permissions; publication
+runs on a fresh runner without checking out or executing the application. An
+immutable same-run artifact transfers the tested image. Owner/current-head
+checks remain in place. See [workflow isolation](WORKFLOW-ISOLATION.md) for the
+security boundary, activation order, runner/storage cost and GitHub's currently
+blocking Actions policy. External Actions remain pinned to commit SHAs.
 
 ## Stable release
 

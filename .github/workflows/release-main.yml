@@ -1,8 +1,9 @@
 name: Release after merge
-on:
+'on':
   push:
-    branches: [main]
-  workflow_dispatch:
+    branches:
+    - main
+  workflow_dispatch: null
 permissions: {}
 concurrency:
   group: stable-release
@@ -12,130 +13,203 @@ jobs:
     uses: ./.github/workflows/checks.yml
     permissions:
       contents: read
-  release:
+  build:
     needs: checks
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Choose release version
+      id: version
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        # Reuse an existing stable tag at this exact commit, but never assume
+        # a manually created tag proves that an image was built or tested.
+        existing=$(git tag --points-at HEAD --sort=-v:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ {print; exit}')
+        if [ -n "$existing" ]; then
+          tag="$existing"
+          echo 'tagged=true' >> "$GITHUB_OUTPUT"
+        else
+          tag=$(python3 .github/scripts/release_version.py)
+        fi
+        echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+          --jq ".[] | select(.tag_name == \"$tag\" and .draft == false and .prerelease == false) | .id")
+        if [ -n "$existing" ] && [ -n "$published" ]; then
+          echo 'This commit already has a published stable release.'
+          echo 'skip=true' >> "$GITHUB_OUTPUT"
+        fi
+    - name: Image metadata
+      if: steps.version.outputs.skip != 'true'
+      id: image
+      run: |
+        echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+        echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      if: steps.version.outputs.skip != 'true'
+    - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+      if: steps.version.outputs.skip != 'true'
+      with:
+        context: .
+        platforms: linux/amd64
+        load: true
+        push: false
+        tags: |
+          ${{ steps.image.outputs.name }}:${{ steps.version.outputs.tag }}
+          ${{ steps.image.outputs.name }}:latest
+        labels: |
+          org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          org.opencontainers.image.revision=${{ github.sha }}
+          org.opencontainers.image.version=${{ steps.version.outputs.tag }}
+        build-args: |
+          APP_VERSION=${{ steps.version.outputs.tag }}
+          APP_COMMIT=${{ github.sha }}
+          APP_BUILD_DATE=${{ steps.image.outputs.date }}
+        cache-from: type=gha,scope=stable
+        cache-to: type=gha,mode=max,scope=stable
+    - name: Test the built release image
+      if: steps.version.outputs.skip != 'true'
+      env:
+        IMAGE: ${{ steps.image.outputs.name }}
+        RELEASE_TAG: ${{ steps.version.outputs.tag }}
+      run: |
+        docker run --rm \
+          -v "$GITHUB_WORKSPACE/tests:/app/tests:ro" \
+          -v "$GITHUB_WORKSPACE/pytest.ini:/app/pytest.ini:ro" \
+          -v "$GITHUB_WORKSPACE/requirements-dev.txt:/app/requirements-dev.txt:ro" \
+          --entrypoint sh "$IMAGE:$RELEASE_TAG" \
+          -c 'pip install --no-cache-dir -r requirements-dev.txt && python -m pytest -q'
+    - name: Smoke test the release image before publishing
+      if: steps.version.outputs.skip != 'true'
+      env:
+        IMAGE: ${{ steps.image.outputs.name }}
+        RELEASE_TAG: ${{ steps.version.outputs.tag }}
+      run: |
+        set -euo pipefail
+        trap 'docker rm -f dev-check >/dev/null 2>&1 || true' EXIT
+        docker run -d --name dev-check -e AUTH_PASSWORD=ci-smoke-only \
+          -p 127.0.0.1:18080:8080 "$IMAGE:$RELEASE_TAG"
+        for _ in {1..30}; do
+          if curl -fsS --max-time 3 http://127.0.0.1:18080/health > /tmp/health.json; then
+            python3 -c 'import json; assert json.load(open("/tmp/health.json"))["status"] == "ok"'
+            curl -fsS --max-time 5 http://127.0.0.1:18080/login -o /tmp/login.html
+            grep -q '<form' /tmp/login.html
+            exit 0
+          fi
+          sleep 2
+        done
+        docker logs dev-check
+        exit 1
+    - name: Export the tested image
+      env:
+        IMAGE: ${{ steps.image.outputs.name }}
+        RELEASE_TAG: ${{ steps.version.outputs.tag }}
+      run: |
+        docker save --output "$RUNNER_TEMP/image.tar" "$IMAGE:$RELEASE_TAG"
+      if: steps.version.outputs.skip != 'true'
+    - name: Upload the tested image
+      id: archive
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, Node 24
+      with:
+        name: tested-image-${{ github.run_id }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/image.tar
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 0
+      if: steps.version.outputs.skip != 'true'
+    name: Build stable image (read only)
+    outputs:
+      uploaded: ${{ steps.archive.outcome }}
+      tag: ${{ steps.version.outputs.tag }}
+  publish:
+    name: Publish stable image (no application execution)
+    needs:
+    - build
+    if: needs.build.outputs.uploaded == 'success' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
       contents: write
       packages: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Choose release version
-        id: version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Reuse an existing stable tag at this exact commit, but never assume
-          # a manually created tag proves that an image was built or tested.
-          existing=$(git tag --points-at HEAD --sort=-v:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ {print; exit}')
-          if [ -n "$existing" ]; then
-            tag="$existing"
-            echo 'tagged=true' >> "$GITHUB_OUTPUT"
-          else
-            tag=$(python3 .github/scripts/release_version.py)
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
-            --jq ".[] | select(.tag_name == \"$tag\" and .draft == false and .prerelease == false) | .id")
-          if [ -n "$existing" ] && [ -n "$published" ]; then
-            echo 'This commit already has a published stable release.'
-            echo 'skip=true' >> "$GITHUB_OUTPUT"
-          fi
-      - name: Image metadata
-        if: steps.version.outputs.skip != 'true'
-        id: image
-        run: |
-          echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-          echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-        if: steps.version.outputs.skip != 'true'
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        if: steps.version.outputs.skip != 'true'
-        with:
-          context: .
-          platforms: linux/amd64
-          load: true
-          push: false
-          tags: |
-            ${{ steps.image.outputs.name }}:${{ steps.version.outputs.tag }}
-            ${{ steps.image.outputs.name }}:latest
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ steps.version.outputs.tag }}
-          build-args: |
-            APP_VERSION=${{ steps.version.outputs.tag }}
-            APP_COMMIT=${{ github.sha }}
-            APP_BUILD_DATE=${{ steps.image.outputs.date }}
-          cache-from: type=gha,scope=stable
-          cache-to: type=gha,mode=max,scope=stable
-      - name: Test the built release image
-        if: steps.version.outputs.skip != 'true'
-        env:
-          IMAGE: ${{ steps.image.outputs.name }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE/tests:/app/tests:ro" \
-            -v "$GITHUB_WORKSPACE/pytest.ini:/app/pytest.ini:ro" \
-            -v "$GITHUB_WORKSPACE/requirements-dev.txt:/app/requirements-dev.txt:ro" \
-            --entrypoint sh "$IMAGE:$RELEASE_TAG" \
-            -c 'pip install --no-cache-dir -r requirements-dev.txt && python -m pytest -q'
-      - name: Smoke test the release image before publishing
-        if: steps.version.outputs.skip != 'true'
-        env:
-          IMAGE: ${{ steps.image.outputs.name }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          set -euo pipefail
-          trap 'docker rm -f dev-check >/dev/null 2>&1 || true' EXIT
-          docker run -d --name dev-check -e AUTH_PASSWORD=ci-smoke-only \
-            -p 127.0.0.1:18080:8080 "$IMAGE:$RELEASE_TAG"
-          for _ in {1..30}; do
-            if curl -fsS --max-time 3 http://127.0.0.1:18080/health > /tmp/health.json; then
-              python3 -c 'import json; assert json.load(open("/tmp/health.json"))["status"] == "ok"'
-              curl -fsS --max-time 5 http://127.0.0.1:18080/login -o /tmp/login.html
-              grep -q '<form' /tmp/login.html
-              exit 0
-            fi
-            sleep 2
-          done
-          docker logs dev-check
-          exit 1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
-        if: steps.version.outputs.skip != 'true'
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - name: Push the tested release image
-        if: steps.version.outputs.skip != 'true'
-        env:
-          IMAGE: ${{ steps.image.outputs.name }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          docker push "$IMAGE:$RELEASE_TAG"
-          docker push "$IMAGE:latest"
-      - name: Tag and publish the verified commit
-        if: steps.version.outputs.skip != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          ALREADY_TAGGED: ${{ steps.version.outputs.tagged }}
-        run: |
-          if [ "$ALREADY_TAGGED" != true ]; then
-            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
-              -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA"
-          fi
-          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
-            --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .id")
-          if [ -n "$published" ]; then
-            gh release edit "$RELEASE_TAG" --draft=false --prerelease=false --latest
-            exit 0
-          fi
-          gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --generate-notes --latest
+    - name: Verify release identity against GitHub
+      id: verify
+      uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+      env:
+        RELEASE_TAG: ${{ needs.build.outputs.tag }}
+      with:
+        script: |
+          const {owner, repo} = context.repo;
+          const tag = process.env.RELEASE_TAG;
+          if (!/^v[0-9]+\.[0-9]+\.[0-9]+$/.test(tag)) throw Error('Invalid release version');
+          const refs = await github.paginate(github.rest.git.listMatchingRefs, {owner, repo, ref: 'tags/v'});
+          let tagged = false;
+          for (const ref of refs.filter(r => r.ref === `refs/tags/${tag}`)) {
+            let object = ref.object;
+            while (object.type === 'tag') object = (await github.rest.git.getTag({owner, repo, tag_sha: object.sha})).data.object;
+            if (object.sha !== context.sha) throw Error('Release tag belongs to another commit');
+            tagged = true;
+          }
+          if (!tagged) {
+            const versions = refs.map(r => /^refs\/tags\/v([0-9]+)\.([0-9]+)\.([0-9]+)$/.exec(r.ref)).filter(Boolean).map(m => m.slice(1).map(Number));
+            const file = (await github.rest.repos.getContent({owner, repo, path: 'CHANGELOG.md', ref: context.sha})).data;
+            const changelog = Buffer.from(file.content, 'base64').toString('utf8');
+            for (const m of changelog.matchAll(/^## \[([0-9]+)\.([0-9]+)\.([0-9]+)\]/gm)) versions.push(m.slice(1).map(Number));
+            versions.sort((a,b) => a[0]-b[0] || a[1]-b[1] || a[2]-b[2]);
+            const [major,minor,patch] = versions.at(-1) || [0,0,0];
+            if (tag !== `v${major}.${minor}.${patch+1}`) throw Error('Release version no longer current');
+          }
+          core.setOutput('tagged', String(tagged));
+    - name: Image metadata
+      id: image
+      run: |
+        echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2, Node 24
+      with:
+        name: tested-image-${{ github.run_id }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/tested-image
+    - name: Load the image without executing it
+      env:
+        IMAGE: ${{ steps.image.outputs.name }}
+        EXPECTED_SHA: ${{ github.sha }}
+        TAG: ${{ needs.build.outputs.tag }}
+      run: |
+        docker load --input "$RUNNER_TEMP/tested-image/image.tar"
+        docker image inspect "$IMAGE:$TAG" | python3 -c 'import json,os,sys; image=json.load(sys.stdin)[0]; assert image["Config"]["Labels"]["org.opencontainers.image.revision"] == os.environ["EXPECTED_SHA"], "Unexpected image revision"'
+        docker tag "$IMAGE:$TAG" "$IMAGE:latest"
+    - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    - name: Push the tested release image
+      env:
+        IMAGE: ${{ steps.image.outputs.name }}
+        RELEASE_TAG: ${{ needs.build.outputs.tag }}
+      run: |
+        docker push "$IMAGE:$RELEASE_TAG"
+        docker push "$IMAGE:latest"
+    - name: Tag and publish the verified commit
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_TAG: ${{ needs.build.outputs.tag }}
+        ALREADY_TAGGED: ${{ steps.verify.outputs.tagged }}
+      run: |
+        if [ "$ALREADY_TAGGED" != true ]; then
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA"
+        fi
+        published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+          --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .id")
+        if [ -n "$published" ]; then
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest
+          exit 0
+        fi
+        gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$RELEASE_TAG" --generate-notes --latest
