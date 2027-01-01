@@ -278,7 +278,9 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
 ## Photo layouts and ADP discovery
 
 - See `docs/ICLOUD-ACCESS.md` and `services/photo_layout.py`. Layouts default to
-  `legacy`; personal/shared `albums`, `years` and `months` use isolated roots.
+  `legacy`; personal/shared `albums`, `years` and `months` use separate
+  subdirectories inside `photos`. Earlier dev `photos-v2` output is not migrated
+  automatically; never reuse that root’s ownership manifest for the new path.
 - Keep original filenames by default. Asset-ID suffixes require the explicit
   collision-policy setting. Reconcile only manifest-owned files after a complete
   scan; the first successful run after a layout switch is additive.

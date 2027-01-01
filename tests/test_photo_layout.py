@@ -88,7 +88,7 @@ def test_years_are_separate_per_library(download, shared, date, directory):
     stats = backup(library(photos=[photo(date=date)]), 'years', shared=shared)
     assert stats['downloaded'] == 1
     expected = 'shared-SharedSync-family' if shared else 'personal'
-    assert files() == [f'dest/photos-v2/{expected}/years/{directory}/original.jpg']
+    assert files() == [f'dest/photos/{expected}/years/{directory}/original.jpg']
 
 
 def test_unsafe_duplicate_and_empty_album_names_remain_inside_root(download):
@@ -103,7 +103,7 @@ def test_unsafe_duplicate_and_empty_album_names_remain_inside_root(download):
 
 def test_empty_folders_and_unfiled_assets_are_preserved(download):
     backup(library([Folder('folder', 'Empty')], [photo()]))
-    base = bs.settings.backup_path / 'dest/photos-v2/personal/albums'
+    base = bs.settings.backup_path / 'dest/photos/personal/albums'
     assert (base / 'Empty').is_dir()
     assert (base / '_unfiled/original.jpg').is_file()
 
@@ -144,7 +144,7 @@ def test_only_manifest_owned_files_are_reconciled(download):
 
 def test_failed_inventory_never_deletes_or_commits_manifest(download):
     backup(library([Album(photos=[photo()])]))
-    state, _ = pl.state_paths('dest', 'primary')
+    state, _ = pl.state_paths('dest', 'primary:photos')
     state = state.with_name(state.stem + '-albums.json')
     original = state.read_bytes()
     broken = library()
@@ -169,7 +169,7 @@ def test_shared_album_inventory_uses_selected_library(download):
 
 
 def test_preexisting_file_and_name_collisions_do_not_overwrite(download):
-    root = bs.settings.backup_path / 'dest/photos-v2/personal/albums/Holiday'
+    root = bs.settings.backup_path / 'dest/photos/personal/albums/Holiday'
     root.mkdir(parents=True)
     existing = root / 'original.jpg'
     existing.write_bytes(b'precious')
@@ -199,7 +199,7 @@ def test_broken_parent_or_cycle_does_not_flatten_album(download):
 
 def test_corrupt_manifest_fails_closed(download):
     backup(library([Album(photos=[photo()])]))
-    state, _ = pl.state_paths('dest', 'primary')
+    state, _ = pl.state_paths('dest', 'primary:photos')
     state = state.with_name(state.stem + '-albums.json')
     state.write_text('{broken')
     with pytest.raises(ValueError):
@@ -219,7 +219,7 @@ def test_archive_policy_only_moves_owned_files(download):
 def test_failed_download_preserves_existing_files_and_manifest(download, monkeypatch):
     lib = library([Album(photos=[photo()])])
     backup(lib)
-    state, _ = pl.state_paths('dest', 'primary')
+    state, _ = pl.state_paths('dest', 'primary:photos')
     state = state.with_name(state.stem + '-albums.json')
     original = state.read_bytes()
     lib.server_albums.return_value[0].photos.append(photo('new', 'new.jpg'))
@@ -251,7 +251,7 @@ def test_year_month_layout_is_independent_and_preserves_dates(download, shared, 
     stats = backup(library(photos=[photo(date=date)]), 'months', shared=shared)
     expected = 'shared-SharedSync-family' if shared else 'personal'
     assert stats['downloaded'] == 1
-    assert files() == [f'dest/photos-v2/{expected}/months/{suffix}/original.jpg']
+    assert files() == [f'dest/photos/{expected}/months/{suffix}/original.jpg']
 
 
 def test_year_month_layout_is_an_explicit_saved_choice():
@@ -336,7 +336,7 @@ def test_manual_selection_never_downloads_unselected_or_unfiled_photos(download)
     lib = SelectedLibrary([Folder('folder', 'Empty'), selected, recent])
     result = backup(lib, selected=['chosen'])
     assert result['downloaded'] == download.call_count == 1
-    assert files() == ['dest/photos-v2/personal/albums/Holiday/original.jpg']
+    assert files() == ['dest/photos/personal/albums/Holiday/original.jpg']
     # Album names are not an exclusion rule: a real album named Recent is selectable.
     backup(lib, selected=['recent'])
     assert len(files()) == 2
@@ -371,7 +371,7 @@ def test_deselected_album_stays_local_across_repeated_delete_policy_runs(downloa
     # Deletion inside the selected album still follows the configured policy.
     lib.server_albums.return_value[0].photos.clear()
     backup(lib, selected=['a'], policy='delete')
-    assert files() == ['dest/photos-v2/personal/albums/Second/original.jpg']
+    assert files() == ['dest/photos/personal/albums/Second/original.jpg']
 
 
 def test_disable_unfiled_preserves_old_files_without_full_library_query(download):
@@ -379,13 +379,13 @@ def test_disable_unfiled_preserves_old_files_without_full_library_query(download
     lib = SelectedLibrary([])
     for _ in range(2):
         backup(lib, unfiled=False, policy='delete')
-    assert files() == ['dest/photos-v2/personal/albums/_unfiled/original.jpg']
+    assert files() == ['dest/photos/personal/albums/_unfiled/original.jpg']
 
 
 def test_legacy_manifest_without_album_ids_is_preserved_in_manual_mode(download):
     import json
     backup(library([Album(photos=[photo()])]))
-    state, _ = pl.state_paths('dest', 'primary')
+    state, _ = pl.state_paths('dest', 'primary:photos')
     state = state.with_name(state.stem + '-albums.json')
     data = json.loads(state.read_text())
     for record in data['files'].values():
@@ -408,6 +408,27 @@ def test_virtual_collections_are_not_selectable_container_albums(download):
 
 def test_selection_dry_run_uses_only_chosen_album_without_writing(download):
     stats = backup(SelectedLibrary([Album(photos=[photo()])]), selected=['album'], dry_run=True)
-    assert stats['preview'] == ['dest/photos-v2/personal/albums/Holiday/original.jpg']
+    assert stats['preview'] == ['dest/photos/personal/albums/Holiday/original.jpg']
     assert not files()
+    download.assert_not_called()
+
+
+def test_former_dev_root_manifest_cannot_claim_files_inside_photos(download):
+    """An old dev manifest must not authorize overwriting the new destination."""
+    identity = pl.digest('album\0asset')
+    state, _ = pl.state_paths('dest', 'primary')
+    state = state.with_name(state.stem + '-albums.json')
+    pl.write_json(state, {'version': 1, 'files': {
+        identity: {'path':'Holiday/original.jpg', 'fingerprint':'old', 'album_id':'album'},
+    }})
+    old = bs.settings.backup_path / 'dest/photos-v2/personal/albums/Holiday/original.jpg'
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b'old')
+    existing = bs.settings.backup_path / 'dest/photos/personal/albums/Holiday/original.jpg'
+    existing.parent.mkdir(parents=True)
+    existing.write_bytes(b'precious')
+    with pytest.raises(ValueError, match='Filename conflict'):
+        backup(library([Album(photos=[photo()])]), policy='delete')
+    assert existing.read_bytes() == b'precious'
+    assert old.read_bytes() == b'old'
     download.assert_not_called()

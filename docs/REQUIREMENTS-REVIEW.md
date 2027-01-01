@@ -9,8 +9,8 @@ with English UI text. Their case is significant on Linux: existing lowercase
 Inspect the preview's actual destination before running a backup. A claim that
 the legacy directory names were translated would be incorrect.
 
-New separated layouts use English paths under the existing account destination,
-for example `photos-v2/personal/months/2025/10/`. Existing legacy directories and
+New separated layouts use English subdirectories of photos under the account destination,
+for example `photos/personal/months/2025/10/`. Existing legacy directories and
 caches remain untouched. This compatibility exception to removing German text
 is deliberate; automatic renaming would contradict the migration-safety rule.
 
@@ -59,7 +59,7 @@ to the separate roots without moving or deleting the combined output.
 | Independent personal/shared configuration | Schema, persistent YAML, manual/all-account/scheduled runners and UI | Combining requires equal layouts |
 | Year and year/month remain possible | Separate tested `years` and `months` choices, including missing dates | Old date layout remains the default |
 | Combined libraries are optional | False by default; common photos root, validation, collision, ownership and switching tests | Historical folders are not moved; conflicting names stop by default |
-| Safe defaults and migration | Existing layout remains default; new separate namespace or explicit common root; dry-run preview | No automatic import/reuse of historical data; preview plus test destination/keep policy required before migration |
+| Safe defaults and migration | Existing layout remains default; separate subdirectories or explicit common root; dry-run preview | No automatic import/reuse of historical data; preview plus test destination/keep policy required before migration |
 | No unintended local deletion | Manifest-only reconciliation; first run after changing layout/root additive; failure/corrupt-manifest tests | Later complete runs intentionally apply the configured delete/archive policy |
 | Names and metadata | Original media names/timestamps retained; conflicts fail unless suffixes explicitly allowed | Unsafe original names fail; album folder names are sanitized |
 | No Apple-file writes | Only metadata queries and streaming downloads in new layout code; fixtures only | No real account integration test performed |
@@ -67,7 +67,7 @@ to the separate roots without moving or deleting the combined output.
 | Test coverage | Full application suite, workflow/UI suite, Docker suite and HTTP smoke previously passed; additional combined-root tests now included | Passing mocks do not establish Apple's production API availability |
 | Unraid dev build/update guidance | `docs/ICLOUD-ACCESS.md`: mutable PR tag vs fixed commit tag, switching back after merge | Actual NAS update and first owner-requested dev publish need validation |
 
-Current verification: **308 application tests passed on the host and in the
+Current verification: **309 application tests passed on the host and in the
 built Docker image**, plus **29 workflow/UI tests**, Actions lint with
 ShellCheck and a clean diff check. No real Apple account was used.
 

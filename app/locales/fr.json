@@ -552,7 +552,7 @@
   "tpl.account.layout_legacy": "Organisation actuelle par date (inchangée)",
   "tpl.account.layout_albums": "Dossiers et albums (copies indépendantes)",
   "tpl.account.layout_years": "Un dossier par année",
-  "tpl.account.layout_safety": "Enregistrez puis prévisualisez. Les nouvelles organisations utilisent photos-v2 sans modifier les sauvegardes existantes. Les albums partagés nécessitent les métadonnées Apple ; choisissez les années si elles sont indisponibles.",
+  "tpl.account.layout_safety": "Enregistrez puis prévisualisez. Les nouvelles organisations utilisent photos sans modifier les sauvegardes existantes. Les albums partagés nécessitent les métadonnées Apple ; choisissez les années si elles sont indisponibles.",
   "tpl.account.preview_photos": "Prévisualiser les réglages enregistrés",
   "backup.shared_albums_unavailable": "Métadonnées des albums partagés indisponibles. Choisissez explicitement années ou année/mois ; aucun repli automatique.",
   "backup.layout_preview": "Aperçu photo pour %s : %s",

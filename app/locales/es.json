@@ -552,7 +552,7 @@
   "tpl.account.layout_legacy": "Estructura de fechas existente (sin cambios)",
   "tpl.account.layout_albums": "Carpetas y álbumes (copias independientes)",
   "tpl.account.layout_years": "Una carpeta por año",
-  "tpl.account.layout_safety": "Guarda y previsualiza. Las nuevas estructuras usan photos-v2 sin modificar copias existentes. Los álbumes compartidos requieren metadatos de Apple; elige años si no están disponibles.",
+  "tpl.account.layout_safety": "Guarda y previsualiza. Las nuevas estructuras usan photos sin modificar copias existentes. Los álbumes compartidos requieren metadatos de Apple; elige años si no están disponibles.",
   "tpl.account.preview_photos": "Previsualizar ajustes guardados",
   "backup.shared_albums_unavailable": "Metadatos de álbumes compartidos no disponibles. Selecciona años o año/mes explícitamente; sin alternativa automática.",
   "backup.layout_preview": "Vista previa de fotos para %s: %s",

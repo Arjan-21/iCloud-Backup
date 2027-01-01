@@ -1549,13 +1549,6 @@ def get_backup_storage_stats(destination: str) -> dict:
                 except OSError:
                     pass
         result[subdir] = {"count": count, "size_bytes": total_size}
-    for path in (base / "photos-v2").rglob("*"):
-        if path.is_file():
-            result["photos"]["count"] += 1
-            try:
-                result["photos"]["size_bytes"] += path.stat().st_size
-            except OSError:
-                pass
     return result
 
 

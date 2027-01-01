@@ -62,16 +62,17 @@ Personal and shared libraries have independent layout settings:
 | `photos_collision_policy` | `error`, `suffix` | `error` |
 
 `legacy` keeps the exact existing date paths and existing fingerprint caches.
-By default, the new layouts write under a separate namespace. The explicit
-combined-root option instead uses photos inside the account destination, as
+All layouts write inside `photos` in the account destination. Separate-library
+layouts use `personal` and `shared-…` subdirectories; the explicit combined-root
+option omits those wrappers, as
 described in the requirements review below:
 
 ```text
-<destination>/photos-v2/personal/albums/Trips/Sea/IMG_0001.JPG
-<destination>/photos-v2/personal/albums/_unfiled/IMG_0002.JPG
-<destination>/photos-v2/personal/years/2025/IMG_0001.JPG
-<destination>/photos-v2/personal/months/2025/10/IMG_0001.JPG
-<destination>/photos-v2/shared-SharedSync-.../months/2025/10/IMG_0001.JPG
+<destination>/photos/personal/albums/Trips/Sea/IMG_0001.JPG
+<destination>/photos/personal/albums/_unfiled/IMG_0002.JPG
+<destination>/photos/personal/years/2025/IMG_0001.JPG
+<destination>/photos/personal/months/2025/10/IMG_0001.JPG
+<destination>/photos/shared-SharedSync-.../months/2025/10/IMG_0001.JPG
 ```
 
 Missing/empty dates go to `unknown_date`. Personal/shared roots are separate.
@@ -167,7 +168,10 @@ remain unverified without a controlled account test.
    a separate, reviewed operation; there is no automatic migration or cleanup.
 
 Rollback means selecting the old layout and/or restoring the former image and
-configuration. Restoring an old image alone does not move/remove `photos-v2`.
+configuration. Restoring an old image alone does not move or remove the new
+subdirectories inside `photos`. Earlier dev builds used `photos-v2`; upgrading
+does not move or remove those files automatically. Separated layouts now use
+a distinct manifest namespace so former dev-root ownership is not reused.
 Treat the new manifest files as part of the `/config` backup.
 
 ## Switching Unraid to a dev build
@@ -219,7 +223,7 @@ was performed for this change.
   or Photos discovery. It runs with workflow tests on the host; production
   containers do not need Node.
 
-Verified locally: **308 application tests** passed on the host and inside the
+Verified locally: **309 application tests** passed on the host and inside the
 built Docker image; **29 workflow/UI tests**, Actions lint with ShellCheck and a clean diff check passed. Earlier container
 HTTP smoke checks covered health, login, layout controls and the preview route.
 The production Dockerfile is unchanged; Cloud build validation mounted the

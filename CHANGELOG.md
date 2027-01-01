@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 ### Changed
+- Store new separated photo layouts under photos/personal and photos/shared-… instead of the temporary dev photos-v2 root.
 - Use English as the default/fallback UI and log language; legacy `de` selects English.
 - Replace upstream publishing with checked fork releases and explicit PR dev builds on GHCR.
 - Reset the Build label on new commits; clean merged PR dev images, tags and prereleases.

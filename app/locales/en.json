@@ -552,7 +552,7 @@
   "tpl.account.layout_legacy": "Existing date layout (unchanged)",
   "tpl.account.layout_albums": "Folders and albums (independent copies)",
   "tpl.account.layout_years": "One folder per year",
-  "tpl.account.layout_safety": "Save settings, then preview. New layouts use photos-v2; existing backups remain untouched. Shared albums require Apple to expose album metadata; choose years explicitly if unavailable.",
+  "tpl.account.layout_safety": "Save settings, then preview. New layouts use photos; existing backups remain untouched. Shared albums require Apple to expose album metadata; choose years explicitly if unavailable.",
   "tpl.account.preview_photos": "Preview saved photo settings",
   "backup.shared_albums_unavailable": "Shared album metadata is unavailable. Select years or year/month explicitly; no automatic fallback was performed.",
   "backup.layout_preview": "Photo preview for %s: %s",

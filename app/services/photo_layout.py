@@ -123,12 +123,12 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
         raise ValueError(t('backup.layout_invalid'))
     base = settings.backup_path.resolve()
     relative_root = (Path(destination) / 'photos' if combined else
-                     Path(destination) / 'photos-v2' /
+                     Path(destination) / 'photos' /
                      ('shared-' + component(library_id) if shared else 'personal') / layout)
     root = confined(base, relative_root)
-    state, _ = state_paths(destination, library_id + (':combined' if combined else ''))
+    state, _ = state_paths(destination, library_id + (':combined' if combined else ':photos'))
     _, active = state_paths(destination, library_id)
-    active_mode = layout + (':combined' if combined else '')
+    active_mode = layout + (':combined' if combined else ':photos')
     if layout == 'albums':
         active_mode += ':' + digest(json.dumps([sorted(set(selected_ids)) if selected_ids is not None else None, bool(include_unfiled)], sort_keys=True))
     state = state.with_name(state.stem + '-' + layout + '.json')
@@ -257,7 +257,7 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
             path = confined(root, record['path'])
             if can_reconcile and sync_policy != 'keep' and path.is_file():
                 bs._apply_sync_policy(path, record['path'], sync_policy,
-                                      archive_base / 'photos-v2' / ('shared-' + component(library_id) if shared else 'personal') / layout, stats)
+                                      archive_base / 'photos' / ('shared-' + component(library_id) if shared else 'personal') / layout, stats)
             if path.exists():
                 # Retain ownership of preserved files for a later explicit
                 # policy change; never claim other files found on disk.
