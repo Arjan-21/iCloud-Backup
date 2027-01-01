@@ -56,3 +56,16 @@ actual Docker archive save/load round trip exercised the publisher's load script
 and rejected a wrong revision, without starting a container or contacting a
 registry for publication. Hosted artifact upload/download still requires the
 owner-requested GitHub acceptance run.
+
+## Release CLI context
+
+Publisher jobs have no checkout, so every `gh release` command must include
+`--repo "$GITHUB_REPOSITORY"`. GitHub API calls with explicit repository paths
+already have their context. A regression test rejects release commands that
+implicitly rely on a local Git directory. Artifact upload/download Actions are
+pinned to Node 24 releases to remove the forced-Node-20-runtime warnings.
+
+The first split-job release run built, transferred and pushed its image, then
+failed on the context-free release command. Its Git tag was already created.
+This fix does not rewrite tags, delete images or manually complete that release;
+publication recovery remains an owner-controlled action.

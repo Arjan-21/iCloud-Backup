@@ -26,6 +26,9 @@ def isolated(workflow):
         script = step.get('run','')
         assert 'docker run' not in script and 'docker build' not in script
         assert '.github/scripts/' not in script
+        for line in script.splitlines():
+            if 'gh release ' in line:
+                assert '--repo "$GITHUB_REPOSITORY"' in line
     upload = next(s for s in jobs['build']['steps'] if s.get('id') == 'archive')
     download = next(s for s in jobs['publish']['steps'] if s.get('uses','').startswith('actions/download-artifact'))
     assert upload['with']['name'] == download['with']['name']
@@ -62,6 +65,12 @@ class IsolationTests(unittest.TestCase):
         assert any(s.get('id')=='release_approved' for s in publisher)
         release=next(s for s in publisher if s.get('name')=='Publish the dev prerelease')
         assert 'release_approved' in release['if']
+
+    def test_contract_rejects_release_without_repository_context(self):
+        workflow=load('release-main.yml')
+        step=workflow['jobs']['publish']['steps'][-1]
+        step['run']=step['run'].replace(' --repo "$GITHUB_REPOSITORY"','')
+        with self.assertRaises(AssertionError): isolated(workflow)
 
     def test_stable_version_is_checked_against_authoritative_metadata(self):
         script=load('release-main.yml')['jobs']['publish']['steps'][0]['with']['script']
