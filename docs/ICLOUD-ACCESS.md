@@ -139,8 +139,8 @@ Treat the new manifest files as part of the `/config` backup.
 ## Switching Unraid to a dev build
 
 A dev image exists only after a PR is created and the repository owner applies
-its **Build** label successfully. This development branch has not been pushed or
-published by this task, so its dev tag does not exist yet.
+its **Build** label successfully. Opening or updating a PR alone does not
+publish a dev image; use the tag from a successful owner-requested Build run.
 
 1. Record your current Repository value and back up `/config` plus the Unraid
    template. Avoid running two containers against the same backup destination.
@@ -185,7 +185,7 @@ was performed for this change.
   or Photos discovery. It runs with workflow tests on the host; production
   containers do not need Node.
 
-Verified locally: **283 application tests** passed on the host and inside the
+Verified locally: **295 application tests** passed on the host and inside the
 built Docker image; **11 workflow/UI tests**, Actions lint with ShellCheck and
 HTTP smoke checks for health, login, layout controls and the preview route passed.
 The production Dockerfile is unchanged; Cloud build validation mounted the
