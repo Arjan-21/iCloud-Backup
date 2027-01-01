@@ -247,7 +247,9 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
   generated GitHub notes and do not rewrite the changelog.
 - Preserve existing backup paths during translation; path changes require a
   separate migration design and explicit user agreement.
-- Do not push or publish without the user's explicit instruction.
+- Push feature branches and open/update PRs by default; the user has authorized this.
+- Merging, creating tags/releases, dispatching publication workflows and applying
+  Build labels are reserved for the user. Do not perform those actions.
 
 ## Common Pitfalls
 
