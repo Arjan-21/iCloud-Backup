@@ -82,3 +82,16 @@ class DevCleanupTests(unittest.TestCase):
         for fixture in ({'merged': False}, {'mergeSha': 'different'}, {'base': 'other'}):
             with self.subTest(fixture=fixture):
                 self.assertEqual(run(**fixture), [])
+
+    def test_semantic_dev_versions_clean_only_the_merged_pr(self):
+        version_tag='v0.15.21-dev.pr.7.3.1'
+        other='v0.15.21-dev.pr.70.3.1'
+        calls=run(versions=[version(1,version_tag,'dev-pr-7'),version(2,other),version(3,version_tag,'v0.15.21')],
+                  releases=[{'id':5,'tag_name':version_tag,'prerelease':True},{'id':6,'tag_name':other,'prerelease':True}],
+                  refs=[{'ref':'refs/tags/'+version_tag},{'ref':'refs/tags/'+other},{'ref':'refs/tags/v0.15.21'}])
+        self.assertIn(['package','1'],calls)
+        self.assertIn(['release',5],calls)
+        self.assertIn(['ref','tags/'+version_tag],calls)
+        self.assertNotIn(['package','2'],calls)
+        self.assertNotIn(['package','3'],calls)
+        self.assertNotIn(['ref','tags/'+other],calls)

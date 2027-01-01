@@ -77,3 +77,6 @@ with mocked GitHub responses, plus Actions lint with ShellCheck. No remote
 publication or real metadata deletion is used by these tests. Superseded Build
 requests cancel each other's read-only build; an intervening commit is blocked
 by current-head checks even if an old read-only build has already started.
+
+Numbered dev release titles/tags and stable-only tag protection are described in
+[Development versions](DEV-VERSIONS.md). Mutable Unraid PR-image tags remain.
