@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Independent per-library album, year and year/month photo layouts with standalone copies.
+- Saved-settings photo previews and manifest-owned reconciliation in isolated output roots.
+- An explicit filename-conflict policy preserving original names by default.
+
+### Fixed
+- Avoid automatic ADP service requests when opening account settings.
+- Validate authentication without requiring Drive access so Photos can continue independently.
+- Allow explicitly selected shared Drive folders and report actual access denials.
+- Keep response bodies and signed URLs out of backup error diagnostics.
+
+
 ### Changed
 - Use English as the default/fallback UI and log language; legacy `de` selects English.
 - Replace upstream publishing with checked fork releases and explicit PR dev builds on GHCR.

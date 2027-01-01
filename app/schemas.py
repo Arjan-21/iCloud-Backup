@@ -1,3 +1,4 @@
+from typing import Literal
 from pydantic import BaseModel
 from app.models import AccountStatus, BackupStatus, DriveConfigMode, SyncPolicy
 
@@ -46,6 +47,9 @@ class BackupConfigCreate(BaseModel):
     drive_folders_advanced: str | None = None
     photos_include_family: bool = False
     shared_library_id: str | None = None
+    photos_personal_layout: Literal["legacy", "albums", "years", "months"] = "legacy"
+    photos_shared_layout: Literal["legacy", "albums", "years", "months"] = "legacy"
+    photos_collision_policy: Literal["error", "suffix"] = "error"
     contacts_sync_policy: SyncPolicy = SyncPolicy.ARCHIVE
     drive_sync_policy: SyncPolicy = SyncPolicy.DELETE
     photos_sync_policy: SyncPolicy = SyncPolicy.KEEP
@@ -66,6 +70,9 @@ class BackupConfigResponse(BaseModel):
     drive_folders_advanced: str | None = None
     photos_include_family: bool
     shared_library_id: str | None = None
+    photos_personal_layout: Literal["legacy", "albums", "years", "months"] = "legacy"
+    photos_shared_layout: Literal["legacy", "albums", "years", "months"] = "legacy"
+    photos_collision_policy: Literal["error", "suffix"] = "error"
     contacts_sync_policy: SyncPolicy = SyncPolicy.ARCHIVE
     drive_sync_policy: SyncPolicy = SyncPolicy.DELETE
     photos_sync_policy: SyncPolicy = SyncPolicy.KEEP

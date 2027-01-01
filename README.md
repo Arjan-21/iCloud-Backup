@@ -295,6 +295,9 @@ build lifecycle, runner budget, current rules audit and proposed rulesets.
 
 The fork images become available after its first successful GitHub release run.
 
+See [ADP, photo layouts and Unraid dev updates](docs/ICLOUD-ACCESS.md) for
+service access, independent library layouts, previews and safe migration.
+
 ## Tech Stack
 
 - **Backend:** Python / FastAPI

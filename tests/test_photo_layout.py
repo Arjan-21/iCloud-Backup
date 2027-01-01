@@ -1,0 +1,261 @@
+"""Offline layout tests: no Apple mutations and no real downloads."""
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from pyicloud.services.photos.constants import ObjectTypeEnum
+from pyicloud.services.photos.service import PhotoAlbumFolder
+
+from app.services import photo_layout as pl, backup_service as bs
+
+
+class Album:
+    object_type = ObjectTypeEnum.CONTAINER
+    def __init__(self, identity='album', name='Holiday', parent=None, photos=()):
+        self.id, self.name, self.parent_id = identity, name, parent
+        self.photos = list(photos)
+    def __iter__(self):
+        return iter(self.photos)
+
+
+class Folder(PhotoAlbumFolder):
+    def __init__(self, identity, name, parent=None):
+        self._record_id, self._name, self._parent_id = identity, name, parent
+        self._obj_type = ObjectTypeEnum.CONTAINER
+
+
+def photo(identity='asset', name='original.jpg', date=None):
+    return SimpleNamespace(id=identity, filename=name, asset_date=date, created=None,
+                           added_date=None, size=4)
+
+
+def library(albums=(), photos=()):
+    return SimpleNamespace(server_albums=Mock(return_value=list(albums)), all=list(photos))
+
+
+@pytest.fixture
+def download(monkeypatch):
+    def write(asset, path, stats):
+        path.write_bytes(b'data')
+        stats['downloaded'] += 1
+    mock = Mock(side_effect=write)
+    monkeypatch.setattr(bs, '_download_photo', mock)
+    monkeypatch.setattr(bs, '_photo_fingerprint', lambda p: 'fingerprint-' + p.id)
+    return mock
+
+
+def backup(lib, layout='albums', shared=False, dry_run=False, policy='keep', collision='error'):
+    stats = dict.fromkeys(('downloaded', 'skipped', 'deleted', 'archived', 'errors'), 0)
+    count = pl.backup(lib, 'dest', 'SharedSync-family' if shared else 'primary', layout,
+                      shared, None, stats, dry_run, None, policy, bs.settings.archive_path, collision_policy=collision)
+    stats['processed'] = count
+    return stats
+
+
+def files():
+    return sorted(p.relative_to(bs.settings.backup_path).as_posix()
+                  for p in bs.settings.backup_path.rglob('*') if p.is_file())
+
+
+def test_nested_albums_make_independent_copies_and_keep_original_names(download):
+    asset = photo()
+    lib = library([Folder('folder', 'Trips'), Album('a', 'Sea', 'folder', [asset]),
+                   Album('b', 'Favourites', photos=[asset])], [asset])
+    result = backup(lib)
+    assert result['downloaded'] == download.call_count == 2
+    targets = [call.args[1] for call in download.call_args_list]
+    assert any('albums/Trips/Sea/original.jpg' in str(p) for p in targets)
+    assert targets[0].stat().st_ino != targets[1].stat().st_ino
+    assert len(files()) == 2
+    assert backup(lib)['skipped'] == 2
+    assert download.call_count == 2
+
+
+def test_new_album_is_discovered_next_run(download):
+    asset = photo()
+    lib = library([Album('a', 'First', photos=[asset])], [asset])
+    backup(lib)
+    lib.server_albums.return_value.append(Album('b', 'New', photos=[asset]))
+    assert backup(lib)['downloaded'] == 1
+    assert lib.server_albums.call_count == 2
+
+
+@pytest.mark.parametrize('shared', [False, True])
+@pytest.mark.parametrize('date,directory', [(None, 'unknown_date'), ('', 'unknown_date'), (datetime(2025, 1, 2), '2025')])
+def test_years_are_separate_per_library(download, shared, date, directory):
+    stats = backup(library(photos=[photo(date=date)]), 'years', shared=shared)
+    assert stats['downloaded'] == 1
+    expected = 'shared-SharedSync-family' if shared else 'personal'
+    assert files() == [f'dest/photos-v2/{expected}/years/{directory}/original.jpg']
+
+
+def test_unsafe_duplicate_and_empty_album_names_remain_inside_root(download):
+    albums = [Album('a', '../bad/name', photos=[photo('a', 'special:name.jpg')]),
+              Album('b', '', photos=[photo('b')]), Album('c', 'same', photos=[photo('c')]),
+              Album('d', 'same', photos=[photo('d')])]
+    backup(library(albums))
+    assert len(files()) == 4
+    assert all('/albums/' in f and '..' not in Path(f).parts for f in files())
+    assert not (bs.settings.backup_path.parent / 'escape.jpg').exists()
+
+
+def test_empty_folders_and_unfiled_assets_are_preserved(download):
+    backup(library([Folder('folder', 'Empty')], [photo()]))
+    base = bs.settings.backup_path / 'dest/photos-v2/personal/albums'
+    assert (base / 'Empty').is_dir()
+    assert (base / '_unfiled/original.jpg').is_file()
+
+
+def test_dry_run_changes_neither_data_nor_manifest(download):
+    before = list(bs.settings.config_path.iterdir())
+    stats = backup(library([Album(photos=[photo()])]), dry_run=True)
+    assert stats['downloaded'] == 1 and len(stats['preview']) == 1
+    assert files() == []
+    assert list(bs.settings.config_path.iterdir()) == before
+    download.assert_not_called()
+
+
+def test_layout_switch_preserves_previous_files_even_with_delete_policy(download):
+    legacy = bs.settings.backup_path / 'dest/photos/Mediathek/old.jpg'
+    legacy.parent.mkdir(parents=True)
+    legacy.write_bytes(b'old')
+    lib = library([Album(photos=[photo()])], [photo()])
+    backup(lib, policy='delete')
+    album_file = next(p for p in bs.settings.backup_path.rglob('original.jpg'))
+    backup(lib, 'years', policy='delete')
+    # First run after switching back is additive even if an album disappeared.
+    backup(library(), policy='delete')
+    assert legacy.read_bytes() == b'old' and album_file.exists()
+    backup(library(), policy='delete')
+    assert not album_file.exists() and legacy.exists()
+
+
+def test_only_manifest_owned_files_are_reconciled(download):
+    lib = library([Album(photos=[photo()])])
+    backup(lib)
+    owned = next(bs.settings.backup_path.rglob('original.jpg'))
+    user_file = owned.parent / 'my-file.jpg'
+    user_file.write_bytes(b'preserve')
+    backup(library(), policy='delete')
+    assert not owned.exists() and user_file.read_bytes() == b'preserve'
+
+
+def test_failed_inventory_never_deletes_or_commits_manifest(download):
+    backup(library([Album(photos=[photo()])]))
+    state, _ = pl.state_paths('dest', 'primary')
+    state = state.with_name(state.stem + '-albums.json')
+    original = state.read_bytes()
+    broken = library()
+    broken.server_albums.side_effect = RuntimeError('unavailable')
+    with pytest.raises(RuntimeError):
+        backup(broken, policy='delete')
+    assert len(files()) == 1 and state.read_bytes() == original
+
+
+def test_shared_albums_missing_requires_explicit_years_choice(download):
+    with pytest.raises(ValueError, match='years'):
+        backup(library(photos=[photo()]), shared=True)
+    assert files() == []
+    assert backup(library(photos=[photo()]), 'years', shared=True)['downloaded'] == 1
+
+
+def test_shared_album_inventory_uses_selected_library(download):
+    lib = library([Album(photos=[photo()])])
+    assert backup(lib, shared=True)['downloaded'] == 1
+    lib.server_albums.assert_called_once_with(max_records=10000)
+    assert '/shared-SharedSync-family/' in '/' + files()[0]
+
+
+def test_preexisting_file_and_name_collisions_do_not_overwrite(download):
+    root = bs.settings.backup_path / 'dest/photos-v2/personal/albums/Holiday'
+    root.mkdir(parents=True)
+    existing = root / 'original.jpg'
+    existing.write_bytes(b'precious')
+    lib = library([Album(photos=[photo('a'), photo('b')])])
+    with pytest.raises(ValueError, match='Filename conflict'):
+        backup(lib)
+    assert existing.read_bytes() == b'precious'
+    backup(lib, collision='suffix')
+    assert len(files()) == 3 and existing.read_bytes() == b'precious'
+    assert backup(lib, collision='suffix')['skipped'] == 2
+
+
+def test_symlink_escape_is_rejected(download, tmp_path):
+    root = bs.settings.backup_path / 'dest'
+    root.symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(ValueError):
+        backup(library([Album(photos=[photo()])]))
+    download.assert_not_called()
+
+
+def test_broken_parent_or_cycle_does_not_flatten_album(download):
+    with pytest.raises(ValueError, match='metadata'):
+        backup(library([Album(parent='missing', photos=[photo()])]))
+    with pytest.raises(ValueError, match='metadata'):
+        backup(library([Folder('a', 'A', 'b'), Folder('b', 'B', 'a')]))
+
+
+def test_corrupt_manifest_fails_closed(download):
+    backup(library([Album(photos=[photo()])]))
+    state, _ = pl.state_paths('dest', 'primary')
+    state = state.with_name(state.stem + '-albums.json')
+    state.write_text('{broken')
+    with pytest.raises(ValueError):
+        backup(library(), policy='delete')
+    assert len(files()) == 1
+
+
+def test_archive_policy_only_moves_owned_files(download):
+    backup(library([Album(photos=[photo()])]))
+    backup(library(), policy='archive')
+    assert not files()
+    archives = list(bs.settings.archive_path.rglob('original.jpg'))
+    assert len(archives) == 1
+    assert archives[0].read_bytes() == b'data'
+
+
+def test_failed_download_preserves_existing_files_and_manifest(download, monkeypatch):
+    lib = library([Album(photos=[photo()])])
+    backup(lib)
+    state, _ = pl.state_paths('dest', 'primary')
+    state = state.with_name(state.stem + '-albums.json')
+    original = state.read_bytes()
+    lib.server_albums.return_value[0].photos.append(photo('new', 'new.jpg'))
+    def failure(asset, path, stats):
+        stats['errors'] += 1
+    monkeypatch.setattr(bs, '_download_photo', failure)
+    with pytest.raises(ValueError):
+        backup(lib, policy='delete')
+    assert state.read_bytes() == original
+    assert len(files()) == 1
+
+
+def test_stats_include_new_photo_layouts(download):
+    backup(library([Album(photos=[photo()])]))
+    stats = bs.get_backup_storage_stats('dest')
+    assert stats['photos'] == {'count': 1, 'size_bytes': 4}
+
+
+def test_unsafe_original_filename_fails_without_renaming(download):
+    with pytest.raises(ValueError, match='unsafe'):
+        backup(library([Album(photos=[photo(name='../escape.jpg')])]))
+    assert files() == []
+    download.assert_not_called()
+
+
+@pytest.mark.parametrize('shared', [False, True])
+@pytest.mark.parametrize('date,suffix', [(datetime(2025, 10, 2), '2025/10'), (None, 'unknown_date'), ('', 'unknown_date')])
+def test_year_month_layout_is_independent_and_preserves_dates(download, shared, date, suffix):
+    stats = backup(library(photos=[photo(date=date)]), 'months', shared=shared)
+    expected = 'shared-SharedSync-family' if shared else 'personal'
+    assert stats['downloaded'] == 1
+    assert files() == [f'dest/photos-v2/{expected}/months/{suffix}/original.jpg']
+
+
+def test_year_month_layout_is_an_explicit_saved_choice():
+    from app.schemas import BackupConfigCreate
+    config = BackupConfigCreate(photos_personal_layout='months', photos_shared_layout='years')
+    assert config.photos_personal_layout == 'months'
+    assert config.photos_shared_layout == 'years'

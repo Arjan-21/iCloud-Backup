@@ -209,7 +209,7 @@ async def check_connection(apple_id: str):
     if account is None:
         raise HTTPException(status_code=404, detail=t("api.accounts.not_found"))
 
-    result = icloud_service.check_connection(apple_id)
+    result = await asyncio.to_thread(icloud_service.check_connection, apple_id)
 
     if result["valid"]:
         config_store.update_account_status(
@@ -297,7 +297,7 @@ async def get_drive_folders(apple_id: str):
     try:
         return await asyncio.to_thread(icloud_service.get_drive_folders, apple_id)
     except Exception as exc:
-        log.error(t("icloud.drive_folders_error"), apple_id, exc)
+        log.error(t("icloud.drive_folders_error"), apple_id, type(exc).__name__)
         raise HTTPException(
             status_code=503, detail=t("api.accounts.drive_folders_unavailable"),
         ) from exc
@@ -315,7 +315,7 @@ async def get_photo_libraries(apple_id: str):
     try:
         libraries = await asyncio.to_thread(icloud_service.get_photo_libraries, apple_id)
     except Exception as exc:
-        log.error(t("icloud.photo_libs_error"), apple_id, exc)
+        log.error(t("icloud.photo_libs_error"), apple_id, type(exc).__name__)
         raise HTTPException(
             status_code=503, detail=t("api.accounts.photo_libraries_unavailable"),
         ) from exc

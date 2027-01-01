@@ -85,14 +85,14 @@ def test_connection_check_recovers_existing_trusted_session_without_login(monkey
     assert icloud_service.check_connection(apple_id)["valid"]
     assert icloud_service._sessions[apple_id] is api
     assert not api.requires_2fa
-    drive.dir.assert_called_once()
+    drive.dir.assert_not_called()
     factory.assert_not_called()
     api.trust_session.assert_not_called()
     api.session.post.assert_not_called()
     api.session.put.assert_called_once()
 
 
-def test_connection_check_does_not_report_success_when_drive_probe_fails(monkeypatch, api):
+def test_connection_check_does_not_probe_adp_protected_drive(monkeypatch, api):
     apple_id = "sms@icloud.com"
     api.request_challenge("sms", "7")
     api._validate_token.return_value = {"hsaTrustedBrowser": True}
@@ -100,7 +100,8 @@ def test_connection_check_does_not_report_success_when_drive_probe_fails(monkeyp
     drive.dir.side_effect = RuntimeError("offline")
     monkeypatch.setattr(type(api), "drive", PropertyMock(return_value=drive))
     monkeypatch.setattr(icloud_service, "_sessions", {apple_id: api})
-    assert not icloud_service.check_connection(apple_id)["valid"]
+    assert icloud_service.check_connection(apple_id)["valid"]
+    drive.dir.assert_not_called()
 
 
 def test_get_notes_clears_stale_attachment_url_cache(monkeypatch):
