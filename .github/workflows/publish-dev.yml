@@ -26,6 +26,17 @@ jobs:
       uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
       with:
         script: |
+          function devVersion(releases, number, run) {
+            if (![number, run.run_number, run.run_attempt].every(n => Number.isSafeInteger(n) && n > 0) ||
+                !Number.isFinite(Date.parse(run.created_at))) throw Error('Invalid dev build identity');
+            const versions = releases.filter(r => !r.draft && !r.prerelease &&
+              Date.parse(r.published_at) <= Date.parse(run.created_at))
+              .map(r => /^v([0-9]+)\.([0-9]+)\.([0-9]+)$/.exec(r.tag_name)).filter(Boolean)
+              .map(m => m.slice(1).map(Number));
+            versions.sort((a,b) => a[0]-b[0] || a[1]-b[1] || a[2]-b[2]);
+            const [major, minor, patch] = versions.at(-1) || [0,0,0];
+            return `v${major}.${minor}.${patch+1}-dev.pr.${number}.${run.run_number}.${run.run_attempt}`;
+          }
           const {owner, repo} = context.repo;
           const trigger = context.payload.workflow_run;
           const run = (await github.rest.actions.getWorkflowRun({owner, repo, run_id: trigger.id})).data;
@@ -49,6 +60,8 @@ jobs:
             core.notice('Builder differs from main. Update the PR branch before requesting Build.');
             return;
           }
+          const releases = await github.paginate(github.rest.repos.listReleases, {owner, repo, per_page: 100});
+          core.setOutput('version', devVersion(releases, number, run));
           core.setOutput('publish', 'true');
           core.setOutput('number', String(number));
           core.setOutput('head', pr.head.sha);
@@ -72,10 +85,12 @@ jobs:
         EXPECTED_SHA: ${{ steps.request.outputs.head }}
         TAG: dev-pr-${{ steps.request.outputs.number }}-${{ steps.request.outputs.head }}
         PR_NUMBER: ${{ steps.request.outputs.number }}
+        VERSION: ${{ steps.request.outputs.version }}
       run: |
         docker load --input "$RUNNER_TEMP/tested-image/image.tar"
-        docker image inspect "$IMAGE:$TAG" | python3 -c 'import json,os,sys; image=json.load(sys.stdin)[0]; assert image["Config"]["Labels"]["org.opencontainers.image.revision"] == os.environ["EXPECTED_SHA"], "Unexpected image revision"'
+        docker image inspect "$IMAGE:$TAG" | python3 -c 'import json,os,sys; image=json.load(sys.stdin)[0]; assert image["Config"]["Labels"]["org.opencontainers.image.revision"] == os.environ["EXPECTED_SHA"], "Unexpected image revision"; assert image["Config"]["Labels"]["org.opencontainers.image.version"] == os.environ["VERSION"], "Unexpected image version"'
         docker tag "$IMAGE:$TAG" "$IMAGE:dev-pr-${PR_NUMBER}"
+        docker tag "$IMAGE:$TAG" "$IMAGE:$VERSION"
       if: steps.request.outputs.publish == 'true'
     - name: Confirm the label still approves this commit
       id: approved
@@ -102,9 +117,11 @@ jobs:
         IMAGE: ${{ steps.image.outputs.name }}
         PR_NUMBER: ${{ steps.request.outputs.number }}
         PR_HEAD: ${{ steps.request.outputs.head }}
+        VERSION: ${{ steps.request.outputs.version }}
       run: |
         docker push "$IMAGE:dev-pr-$PR_NUMBER-$PR_HEAD"
         docker push "$IMAGE:dev-pr-$PR_NUMBER"
+        docker push "$IMAGE:$VERSION"
     - name: Confirm the label still approves this commit
       id: release_approved
       env:
@@ -125,11 +142,12 @@ jobs:
         PR_NUMBER: ${{ steps.request.outputs.number }}
         PR_HEAD: ${{ steps.request.outputs.head }}
         IMAGE: ${{ steps.image.outputs.name }}
+        VERSION: ${{ steps.request.outputs.version }}
       run: |
-        tag="dev-pr-$PR_NUMBER-$PR_HEAD"
+        tag="$VERSION"
         published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
           --jq ".[] | select(.tag_name == \"$tag\") | .id")
         if [ -z "$published" ]; then
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$PR_HEAD" --title "Dev PR #$PR_NUMBER" \
-            --notes "Temporary build of PR #$PR_NUMBER at $PR_HEAD. Image: $IMAGE:$tag" --prerelease --latest=false
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$PR_HEAD" --title "$VERSION" \
+            --notes "Version $VERSION. Temporary build of PR #$PR_NUMBER at $PR_HEAD. Image: $IMAGE:$tag" --prerelease --latest=false
         fi

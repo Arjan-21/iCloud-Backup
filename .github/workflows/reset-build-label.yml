@@ -77,7 +77,8 @@ jobs:
             else throw error;
           }
           const tag = `dev-pr-${number}`;
-          const temporaryTag = value => value === tag || new RegExp(`^${tag}-[0-9a-f]{40}$`).test(value);
+          const temporaryTag = value => value === tag || new RegExp(`^${tag}-[0-9a-f]{40}$`).test(value) ||
+            new RegExp(`^v[0-9]+\\.[0-9]+\\.[0-9]+-dev\\.pr\\.${number}\\.[0-9]+\\.[0-9]+$`).test(value);
           for (const version of versions) {
             const tags = version.metadata?.container?.tags || [];
             // Never delete a version carrying a stable or another PR's tag.
@@ -92,7 +93,7 @@ jobs:
               await github.rest.repos.deleteRelease({owner, repo, release_id: release.id});
             }
           }
-          const refs = await github.paginate(github.rest.git.listMatchingRefs, {owner, repo, ref: `tags/${tag}`, per_page: 100});
+          const refs = await github.paginate(github.rest.git.listMatchingRefs, {owner, repo, ref: 'tags/', per_page: 100});
           const protectedTags = new Set(releases.filter(r => !r.prerelease).map(r => r.tag_name));
           for (const ref of refs) {
             const name = ref.ref.replace(/^refs\/tags\//, '');
