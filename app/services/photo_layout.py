@@ -116,7 +116,8 @@ def album_inventory(library, shared):
 
 
 def backup(library, destination, library_id, layout, shared, excludes, stats,
-           dry_run, config_id, sync_policy, archive_base, collision_policy="error", combined=False, selected_ids=None, include_unfiled=True):
+           dry_run, config_id, sync_policy, archive_base, collision_policy="error",
+           combined=False, selected_ids=None, include_unfiled=True, excluded_ids=None):
     from app.services import backup_service as bs
 
     if layout not in ('albums', 'years', 'months', 'dates'):
@@ -128,9 +129,13 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
     root = confined(base, relative_root)
     state, _ = state_paths(destination, library_id + (':combined' if combined else ':photos'))
     _, active = state_paths(destination, library_id)
+    excluded = set(excluded_ids or [])
+    use_unfiled = include_unfiled and selected_ids is None and not excluded
     active_mode = layout + (':combined' if combined else ':photos')
     if layout == 'albums':
-        active_mode += ':' + digest(json.dumps([sorted(set(selected_ids)) if selected_ids is not None else None, bool(include_unfiled)], sort_keys=True))
+        selection = [sorted(set(selected_ids)) if selected_ids is not None else None,
+                     bool(use_unfiled), sorted(excluded)]
+        active_mode += ':' + digest(json.dumps(selection, sort_keys=True))
     state = state.with_name(state.stem + '-' + layout + '.json')
     previous = read_json(state, {'version': 1, 'files': {}})
     if previous.get('version') != 1 or not isinstance(previous.get('files'), dict):
@@ -212,7 +217,7 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
             raise ValueError(t('backup.selected_albums_unavailable'))
         for album, folder in inventory:
             bs._check_cancel(config_id)
-            if selected_ids is not None and str(album.id) not in selected_ids:
+            if str(album.id) in excluded or (selected_ids is not None and str(album.id) not in selected_ids):
                 continue
             log.info(t('backup.layout_target'), library_id, str(folder))
             target = confined(root, folder)
@@ -223,8 +228,8 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
             for photo in album:
                 seen.add(str(photo.id))
                 process(photo, folder, str(album.id))
-        # Manual selection must never silently expand to the full library.
-        if selected_ids is None and include_unfiled:
+        # Excluded albums must not reappear through a full-library fallback.
+        if use_unfiled:
             for photo in library.all:
                 if str(photo.id) not in seen:
                     process(photo, Path('_unfiled'), 'unfiled')
@@ -249,7 +254,8 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
         for identity, record in old.items():
             if layout == 'albums' and (
                     (selected_ids is not None and record.get('album_id') not in selected_ids) or
-                    (not include_unfiled and record.get('album_id') in (None, 'unfiled'))):
+                    record.get('album_id') in excluded or
+                    (not use_unfiled and record.get('album_id') in (None, 'unfiled'))):
                 current.setdefault(identity, record)
                 continue
             if identity in current or record['path'] in current_paths:

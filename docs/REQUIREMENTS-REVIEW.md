@@ -54,7 +54,7 @@ to the separate roots without moving or deleting the combined output.
 | Shared folder Huis selectable | UI no longer disables foreign/unknown shares; worker attempts actual access | Apple's denial still fails explicitly; a real Huis download is unverified |
 | Album/folder structure and new albums | Fresh scoped bounded inventory, parent tree validation, next-run discovery tests | 10,000-record safety bound; incomplete/cyclic trees fail safely |
 | Shared-library albums treated independently | Scoped inventory and explicit error when metadata is missing | Apple's actual shared-album support is not demonstrated; year/year-month are explicit alternatives |
-| Choose photo albums like Drive folders | Independent stable-ID selections, explicit load buttons, empty means none, missing IDs fail safely | Album layout only; new albums automatic only in all-albums mode; existing deselected output preserved |
+| Choose photo albums like Drive folders | Automatic inclusion of new albums with stable-ID exclusions, Select all/none buttons, fixed selections retained, explicit load buttons | Album layout only; manual mode has no automatic new albums; unfiled fallback disabled with exclusions; deselected output preserved |
 | Same asset in multiple albums | Standalone copies; independent inode test | Additional storage/downloads; conflict policy remains explicit |
 | Independent personal/shared configuration | Schema, persistent YAML, manual/all-account/scheduled runners and UI | Combining requires equal layouts |
 | Year and year/month remain possible | Separate tested `years` and `months` choices, including missing dates | Old date layout remains the default |
@@ -67,8 +67,8 @@ to the separate roots without moving or deleting the combined output.
 | Test coverage | Full application suite, workflow/UI suite, Docker suite and HTTP smoke previously passed; additional combined-root tests now included | Passing mocks do not establish Apple's production API availability |
 | Unraid dev build/update guidance | `docs/ICLOUD-ACCESS.md`: mutable PR tag vs fixed commit tag, switching back after merge | Actual NAS update and first owner-requested dev publish need validation |
 
-Current verification: **309 application tests passed on the host and in the
-built Docker image**, plus **29 workflow/UI tests**, Actions lint with
+Current verification: **314 application tests passed on the host and in the
+built Docker image**, plus **30 workflow/UI tests**, Actions lint with
 ShellCheck and a clean diff check. No real Apple account was used.
 
 ## Acceptance conclusion

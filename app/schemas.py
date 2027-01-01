@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 from app.i18n import t
 from app.models import AccountStatus, BackupStatus, DriveConfigMode, SyncPolicy
 
@@ -53,7 +53,9 @@ class BackupConfigCreate(BaseModel):
     photos_collision_policy: Literal["error", "suffix"] = "error"
     photos_combine_libraries: bool = False
     photos_personal_album_ids: list[str] | None = None
+    photos_personal_excluded_album_ids: list[str] = Field(default_factory=list)
     photos_shared_album_ids: list[str] | None = None
+    photos_shared_excluded_album_ids: list[str] = Field(default_factory=list)
     photos_personal_unfiled: bool = True
     photos_shared_unfiled: bool = True
     contacts_sync_policy: SyncPolicy = SyncPolicy.ARCHIVE
@@ -87,7 +89,9 @@ class BackupConfigResponse(BaseModel):
     photos_collision_policy: Literal["error", "suffix"] = "error"
     photos_combine_libraries: bool = False
     photos_personal_album_ids: list[str] | None = None
+    photos_personal_excluded_album_ids: list[str] = Field(default_factory=list)
     photos_shared_album_ids: list[str] | None = None
+    photos_shared_excluded_album_ids: list[str] = Field(default_factory=list)
     photos_personal_unfiled: bool = True
     photos_shared_unfiled: bool = True
     contacts_sync_policy: SyncPolicy = SyncPolicy.ARCHIVE

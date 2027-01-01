@@ -280,12 +280,13 @@
                             </select>
                             <div class="border rounded p-2 mt-3" x-show="config.photos_personal_layout === 'albums'">
                                 <strong>{{ t('tpl.account.personal_albums') }}</strong>
-                                <div class="form-check mt-2">
-                                    <input id="all-primary-albums" type="checkbox" class="form-check-input" :checked="config.photos_personal_album_ids === null"
-                                           @change="config.photos_personal_album_ids = $event.target.checked ? null : []">
-                                    <label for="all-primary-albums">{{ t('tpl.account.all_photo_albums') }}</label>
+                                <div class="small mt-2" x-show="config.photos_personal_album_ids === null">{{ t('tpl.account.auto_photo_albums') }}</div>
+                                <div class="small mt-2" x-show="config.photos_personal_album_ids !== null">{{ t('tpl.account.manual_photo_albums') }}</div>
+                                <div class="mt-2">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" @click="selectAllPhotoAlbums('primary')">{{ t('tpl.account.select_all_albums') }}</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary ms-1" @click="selectNoPhotoAlbums('primary')">{{ t('tpl.account.select_no_albums') }}</button>
                                 </div>
-                                <div class="form-check" x-show="config.photos_personal_album_ids === null">
+                                <div class="form-check" x-show="config.photos_personal_album_ids === null && config.photos_personal_excluded_album_ids.length === 0">
                                     <input id="unfiled-primary" type="checkbox" class="form-check-input" x-model="config.photos_personal_unfiled">
                                     <label for="unfiled-primary">{{ t('tpl.account.include_unfiled') }}</label>
                                 </div>
@@ -294,11 +295,11 @@
                                 </button>
                                 <div class="form-text">{{ t('tpl.account.album_selection_hint') }}</div>
                                 <div class="text-warning small" x-text="albumErrors.primary"></div>
-                                <template x-if="config.photos_personal_album_ids !== null">
+                                <template x-if="albumLists.primary.length > 0">
                                     <div>
                                         <template x-for="album in albumLists.primary" :key="album.id">
                                             <label class="d-block mt-1">
-                                                <input type="checkbox" class="form-check-input me-1" :value="album.id" x-model="config.photos_personal_album_ids">
+                                                <input type="checkbox" class="form-check-input me-1" :checked="isPhotoAlbumSelected('primary', album.id)" @change="setPhotoAlbumSelected('primary', album.id, $event.target.checked)">
                                                 <span x-text="album.path"></span>
                                             </label>
                                         </template>
@@ -307,12 +308,13 @@
                             </div>
                             <div class="border rounded p-2 mt-3" x-show="config.photos_shared_layout === 'albums'">
                                 <strong>{{ t('tpl.account.shared_albums') }}</strong>
-                                <div class="form-check mt-2">
-                                    <input id="all-shared-albums" type="checkbox" class="form-check-input" :checked="config.photos_shared_album_ids === null"
-                                           @change="config.photos_shared_album_ids = $event.target.checked ? null : []">
-                                    <label for="all-shared-albums">{{ t('tpl.account.all_photo_albums') }}</label>
+                                <div class="small mt-2" x-show="config.photos_shared_album_ids === null">{{ t('tpl.account.auto_photo_albums') }}</div>
+                                <div class="small mt-2" x-show="config.photos_shared_album_ids !== null">{{ t('tpl.account.manual_photo_albums') }}</div>
+                                <div class="mt-2">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" @click="selectAllPhotoAlbums('shared')">{{ t('tpl.account.select_all_albums') }}</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary ms-1" @click="selectNoPhotoAlbums('shared')">{{ t('tpl.account.select_no_albums') }}</button>
                                 </div>
-                                <div class="form-check" x-show="config.photos_shared_album_ids === null">
+                                <div class="form-check" x-show="config.photos_shared_album_ids === null && config.photos_shared_excluded_album_ids.length === 0">
                                     <input id="unfiled-shared" type="checkbox" class="form-check-input" x-model="config.photos_shared_unfiled">
                                     <label for="unfiled-shared">{{ t('tpl.account.include_unfiled') }}</label>
                                 </div>
@@ -321,11 +323,11 @@
                                 </button>
                                 <div class="form-text">{{ t('tpl.account.album_selection_hint') }}</div>
                                 <div class="text-warning small" x-text="albumErrors.shared"></div>
-                                <template x-if="config.photos_shared_album_ids !== null">
+                                <template x-if="albumLists.shared.length > 0">
                                     <div>
                                         <template x-for="album in albumLists.shared" :key="album.id">
                                             <label class="d-block mt-1">
-                                                <input type="checkbox" class="form-check-input me-1" :value="album.id" x-model="config.photos_shared_album_ids">
+                                                <input type="checkbox" class="form-check-input me-1" :checked="isPhotoAlbumSelected('shared', album.id)" @change="setPhotoAlbumSelected('shared', album.id, $event.target.checked)">
                                                 <span x-text="album.path"></span>
                                             </label>
                                         </template>
@@ -924,7 +926,9 @@ function accountConfig(appleId) {
             photos_collision_policy: 'error',
             photos_combine_libraries: false,
             photos_personal_album_ids: null,
+            photos_personal_excluded_album_ids: [],
             photos_shared_album_ids: null,
+            photos_shared_excluded_album_ids: [],
             photos_personal_unfiled: true,
             photos_shared_unfiled: true,
             contacts_sync_policy: 'archive',
@@ -1032,7 +1036,9 @@ function accountConfig(appleId) {
                     photos_collision_policy: c.photos_collision_policy || 'error',
                     photos_combine_libraries: c.photos_combine_libraries || false,
                     photos_personal_album_ids: c.photos_personal_album_ids ?? null,
+                    photos_personal_excluded_album_ids: c.photos_personal_excluded_album_ids ?? [],
                     photos_shared_album_ids: c.photos_shared_album_ids ?? null,
+                    photos_shared_excluded_album_ids: c.photos_shared_excluded_album_ids ?? [],
                     photos_personal_unfiled: c.photos_personal_unfiled ?? true,
                     photos_shared_unfiled: c.photos_shared_unfiled ?? true,
                     contacts_sync_policy: c.contacts_sync_policy || 'archive',
@@ -1066,6 +1072,36 @@ function accountConfig(appleId) {
             } finally {
                 this.driveFoldersLoading = false;
             }
+        },
+
+        photoAlbumFields(scope) {
+            const prefix = scope === 'primary' ? 'personal' : 'shared';
+            return [`photos_${prefix}_album_ids`, `photos_${prefix}_excluded_album_ids`];
+        },
+
+        isPhotoAlbumSelected(scope, id) {
+            const [selected, excluded] = this.photoAlbumFields(scope);
+            return this.config[selected] === null ? !this.config[excluded].includes(id) : this.config[selected].includes(id);
+        },
+
+        setPhotoAlbumSelected(scope, id, checked) {
+            const [selected, excluded] = this.photoAlbumFields(scope);
+            const field = this.config[selected] === null ? excluded : selected;
+            const include = this.config[selected] === null ? !checked : checked;
+            this.config[field] = this.config[field].filter(value => value !== id);
+            if (include) this.config[field].push(id);
+        },
+
+        selectAllPhotoAlbums(scope) {
+            const [selected, excluded] = this.photoAlbumFields(scope);
+            this.config[selected] = null;
+            this.config[excluded] = [];
+        },
+
+        selectNoPhotoAlbums(scope) {
+            const [selected, excluded] = this.photoAlbumFields(scope);
+            this.config[selected] = [];
+            this.config[excluded] = [];
         },
 
         async loadPhotoAlbums(scope) {

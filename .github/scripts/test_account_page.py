@@ -36,9 +36,11 @@ class AccountPageTests(unittest.TestCase):
     (async () => {
       const screen = accountConfig('test@example.test');
       screen.config.photos_personal_album_ids = ['saved'];
+      screen.config.photos_personal_excluded_album_ids = ['excluded'];
       global.fetch = async () => ({ok:false});
       await screen.loadPhotoAlbums('primary');
       assert.deepEqual(screen.config.photos_personal_album_ids, ['saved']);
+      assert.deepEqual(screen.config.photos_personal_excluded_album_ids, ['excluded']);
       assert(screen.albumErrors.primary);
       assert.equal(screen.albumLoading.primary, false);
       global.fetch = async url => {
@@ -58,3 +60,37 @@ class AccountPageTests(unittest.TestCase):
         result = subprocess.run(['node', '-e', harness], input=source, text=True, capture_output=True)
         assert result.returncode == 0, result.stderr
         assert result.stdout == 'safe-selection'
+
+    def test_auto_selection_and_bulk_buttons_use_exclusions(self):
+        template = (Path(__file__).resolve().parents[2] / 'app/templates/account_detail.html').read_text()
+        source = template[template.index('function accountConfig('):template.index('</script>', template.index('function accountConfig('))]
+        harness = """
+    const assert = require('assert/strict');
+    global.t = key => key;
+    eval(require('fs').readFileSync(0, 'utf8'));
+    const screen = accountConfig('test@example.test');
+    // All albums start selected without 140 manual clicks.
+    for (let i=0; i<150; i++) assert(screen.isPhotoAlbumSelected('primary', String(i)));
+    for (let i=0; i<10; i++) screen.setPhotoAlbumSelected('primary', String(i), false);
+    assert.equal(screen.config.photos_personal_album_ids, null);
+    assert.equal(screen.config.photos_personal_excluded_album_ids.length, 10);
+    assert.equal(screen.isPhotoAlbumSelected('primary', '0'), false);
+    assert(screen.isPhotoAlbumSelected('primary', 'new-album'));
+    assert(screen.isPhotoAlbumSelected('shared', '0')); // Independent libraries.
+    screen.setPhotoAlbumSelected('primary', '0', true);
+    screen.setPhotoAlbumSelected('primary', '0', true);
+    assert.equal(screen.config.photos_personal_excluded_album_ids.length, 9);
+    screen.selectNoPhotoAlbums('primary');
+    assert.equal(screen.isPhotoAlbumSelected('primary', 'new-album'), false);
+    screen.setPhotoAlbumSelected('primary', 'one', true);
+    assert(screen.isPhotoAlbumSelected('primary', 'one'));
+    assert.equal(screen.isPhotoAlbumSelected('primary', 'another-new'), false);
+    screen.selectAllPhotoAlbums('primary');
+    assert.equal(screen.config.photos_personal_album_ids, null);
+    assert.deepEqual(screen.config.photos_personal_excluded_album_ids, []);
+    assert(screen.isPhotoAlbumSelected('primary', 'another-new'));
+    process.stdout.write('auto-exclusions');
+    """
+        result = subprocess.run(['node', '-e', harness], input=source, text=True, capture_output=True)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == 'auto-exclusions'

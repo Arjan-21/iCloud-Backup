@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Automatically include new photo albums while retaining stable-ID exclusions, with Select all and Select none controls.
 - Choose personal/shared photo albums by stable ID, with explicit all/new-albums and unfiled options; preserve deselected local files.
 - Optionally combine matching personal/shared photo layouts inside the configured destination’s photos folder, keeping per-library ownership separate.
 - Independent per-library album, year and year/month photo layouts with standalone copies.

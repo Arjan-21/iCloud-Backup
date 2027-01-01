@@ -58,7 +58,8 @@ Personal and shared libraries have independent layout settings:
 | `photos_shared_layout` | `legacy`, `albums`, `years`, `months` | `legacy` |
 | `photos_combine_libraries` | `false`, `true` (matching layouts required) | `false` |
 | `photos_personal_album_ids`, `photos_shared_album_ids` | `null` (all), or album ID list (empty means none) | `null` |
-| `photos_personal_unfiled`, `photos_shared_unfiled` | Include unfiled assets in all-albums mode | `true` |
+| `photos_personal_excluded_album_ids`, `photos_shared_excluded_album_ids` | Stable IDs excluded from automatic selection | `[]` |
+| `photos_personal_unfiled`, `photos_shared_unfiled` | Include unfiled assets only with all albums and no exclusions | `true` |
 | `photos_collision_policy` | `error`, `suffix` | `error` |
 
 `legacy` keeps the exact existing date paths and existing fingerprint caches.
@@ -77,7 +78,7 @@ described in the requirements review below:
 
 Missing/empty dates go to `unknown_date`. Personal/shared roots are separate.
 Empty album folders are retained in all-albums mode. The app scans for new
-albums each run when all albums are selected.
+albums each run in automatic selection mode. Exclusions remain skipped.
 A photo in two albums gets two standalone files, with no hardlink/symlink
 requirements for Unraid, LuckyBackup or Zerobyte. This increases storage and may
 repeat downloads. Original filenames/timestamps are preserved for ordinary
@@ -104,31 +105,42 @@ photos root, exact path examples, legacy name/case handling and acceptance gaps.
 
 ## Choosing photo albums
 
-With the **Albums** layout, personal and shared libraries each have an **All
-albums, including new albums** option. This is enabled by default to preserve
-existing behavior. In that mode, **Include photos outside albums** controls the
-`_unfiled` output. Disable All albums for an explicit selection, click **Load
-album choices**, tick only the albums you want, and save. For example, leave
-Recent unchecked if Apple exposes it as a selectable container. No albums
-checked means no photos from that library; it never means all photos. Newly
-created albums are not automatically added to a manual selection.
+With the **Albums** layout, personal and shared libraries default to automatic
+selection: all albums start checked. Click **Load album choices**, uncheck only
+the albums to skip, save, and inspect the preview. For example, with 150 albums
+and 10 unwanted collections, uncheck those 10; there is no need to tick 140.
+New albums are automatically included on the next backup, without reopening the
+settings. Exclusions are saved by stable ID and survive album renames, temporary
+absence and reappearance under the same ID. A deleted/recreated album with a new
+ID counts as new and will be included.
 
-Manual selection uses stable IDs and never reads the full library for an
-`_unfiled` fallback. Folder paths are shown for nested albums; select leaf
-albums individually. Date layouts (existing dates, year and year/month) still
-process the whole library, independently of saved album choices. Two selected
-albums containing the same photo still produce two independent copies. This
-feature avoids unwanted collection copies; it is not content deduplication.
+**Select all, including new albums** clears exclusions and enables automatic
+selection, including when upgrading a previously saved manual selection.
+**Select none** switches to an empty manual selection: no photos from that
+library. Checking individual albums after Select none creates a fixed selection;
+new albums are not automatically added in that mode. Existing fixed selections
+remain fixed on upgrade until Select all is clicked, so upgrading does not
+silently expand backup scope.
+
+Manual selection and automatic selection with exclusions never read the full
+library for an `_unfiled` fallback: excluded-album photos must not come back
+through that folder. **Include photos outside albums** is available only when
+all albums are included without exclusions. Existing `_unfiled` output remains
+local when the fallback is disabled. Folder paths are shown for nested albums;
+select leaf albums individually. Date layouts (existing dates, year and
+year/month) still process the whole library, independently of saved choices.
+Two included albums containing the same photo still produce two independent
+copies; this is not content deduplication.
 
 Loading choices happens only on an explicit click, through disposable copied
-credentials, and can request ADP access. A discovery failure preserves saved
-choices. If a saved album is missing, backup fails explicitly instead of
-silently broadening the selection. Deselecting albums or turning off unfiled
-output preserves their existing local files, even across subsequent runs with
-`delete` or `archive`. Empty manual selection also preserves all local output.
-Source deletions inside still-selected albums follow the configured local sync
-policy after a complete successful scan. Save and inspect the preview before
-starting a backup; a small chosen album is suitable for the initial test.
+credentials, and can request ADP access. Discovery failure preserves saved
+selections and exclusions. A missing manually selected album fails explicitly;
+a missing excluded ID remains excluded if it returns. Deselecting albums or
+turning off unfiled output preserves existing local files, even across later
+`delete` or `archive` runs. Empty manual selection also preserves all local
+output. Source deletions inside still-included albums follow the configured
+local sync policy after a complete successful scan. Save and inspect the preview
+before starting a backup; a small fixed selection can be used for the initial test.
 
 ## Album API limitations
 
@@ -223,8 +235,8 @@ was performed for this change.
   or Photos discovery. It runs with workflow tests on the host; production
   containers do not need Node.
 
-Verified locally: **309 application tests** passed on the host and inside the
-built Docker image; **29 workflow/UI tests**, Actions lint with ShellCheck and a clean diff check passed. Earlier container
+Verified locally: **314 application tests** passed on the host and inside the
+built Docker image; **30 workflow/UI tests**, Actions lint with ShellCheck and a clean diff check passed. Earlier container
 HTTP smoke checks covered health, login, layout controls and the preview route.
 The production Dockerfile is unchanged; Cloud build validation mounted the
 managed CA through a temporary Dockerfile outside the checkout, keeping TLS

@@ -68,12 +68,15 @@ def test_saved_album_configuration_roundtrip_preserves_none_empty_and_independen
         request = BackupConfigCreate(
             photos_personal_layout='albums', photos_shared_layout='albums',
             photos_personal_album_ids=personal, photos_shared_album_ids=['shared'],
+            photos_personal_excluded_album_ids=['excluded'], photos_shared_excluded_album_ids=[],
             photos_personal_unfiled=False, photos_shared_unfiled=True,
         )
         config_store.save_backup_config('a@b.c', request.model_dump())
         saved = BackupConfigResponse(**config_store.get_backup_config('a@b.c'))
         assert saved.photos_personal_album_ids == personal
         assert saved.photos_shared_album_ids == ['shared']
+        assert saved.photos_personal_excluded_album_ids == ['excluded']
+        assert saved.photos_shared_excluded_album_ids == []
         assert saved.photos_personal_unfiled is False
         assert saved.photos_shared_unfiled is True
 
@@ -87,7 +90,7 @@ def test_backup_runner_keeps_personal_and_shared_selections_separate(monkeypatch
     calls = []
 
     def run(source, *args, **kwargs):
-        calls.append((source, kwargs['selected_ids'], kwargs['include_unfiled']))
+        calls.append((source, kwargs['selected_ids'], kwargs['include_unfiled'], kwargs['excluded_ids']))
         return 0
 
     monkeypatch.setattr(photo_layout, 'backup', run)
@@ -95,8 +98,9 @@ def test_backup_runner_keeps_personal_and_shared_selections_separate(monkeypatch
         'a@b.c', backup_photos=True, photos_include_family=True,
         shared_library_id='SharedSync-family', destination='dest',
         photos_personal_layout='albums', photos_shared_layout='albums',
-        photos_personal_album_ids=['a'], photos_shared_album_ids=[],
+        photos_personal_album_ids=None, photos_shared_album_ids=[],
+        photos_personal_excluded_album_ids=['skip'], photos_shared_excluded_album_ids=[],
         photos_personal_unfiled=False, photos_shared_unfiled=True,
     )
     assert result['success'], result
-    assert calls == [(own, ['a'], False), (shared, [], True)]
+    assert calls == [(own, None, False, ['skip']), (shared, [], True, [])]

@@ -577,7 +577,11 @@
   "tpl.account.all_photo_albums": "All albums, including newly created albums",
   "tpl.account.include_unfiled": "Also include photos not in a user album",
   "tpl.account.load_albums": "Load album choices",
-  "tpl.account.album_selection_hint": "Album layout only. Uncheck All to select individual albums. No checked albums means no photos. Unselected albums and existing local files are preserved. Save and preview before running.",
+  "tpl.account.album_selection_hint": "Album layout only. Load choices, uncheck unwanted albums, save, then preview. Excluded albums stay excluded by ID, even after renaming. Unfiled output is used only when all albums are included without exclusions. Existing local files are preserved.",
   "backup.selected_albums_unavailable": "Selected album metadata is unavailable or a saved album no longer exists. Load and reselect albums; no full-library fallback was performed.",
-  "js.account.albums_unavailable": "Albums could not be loaded. Check access and the selected shared library. Saved choices were preserved."
+  "js.account.albums_unavailable": "Albums could not be loaded. Check access and the selected shared library. Saved choices were preserved.",
+  "tpl.account.auto_photo_albums": "New albums are automatically included. Uncheck only the albums you want to exclude.",
+  "tpl.account.manual_photo_albums": "Only checked albums are included. Use Select all to include new albums automatically.",
+  "tpl.account.select_all_albums": "Select all, including new albums",
+  "tpl.account.select_no_albums": "Select none"
 }

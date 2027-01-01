@@ -46,10 +46,10 @@ def download(monkeypatch):
     return mock
 
 
-def backup(lib, layout='albums', shared=False, dry_run=False, policy='keep', collision='error', combined=False, selected=None, unfiled=True):
+def backup(lib, layout='albums', shared=False, dry_run=False, policy='keep', collision='error', combined=False, selected=None, unfiled=True, excluded=None):
     stats = dict.fromkeys(('downloaded', 'skipped', 'deleted', 'archived', 'errors'), 0)
     count = pl.backup(lib, 'dest', 'SharedSync-family' if shared else 'primary', layout,
-                      shared, None, stats, dry_run, None, policy, bs.settings.archive_path, collision_policy=collision, combined=combined, selected_ids=selected, include_unfiled=unfiled)
+                      shared, None, stats, dry_run, None, policy, bs.settings.archive_path, collision_policy=collision, combined=combined, selected_ids=selected, include_unfiled=unfiled, excluded_ids=excluded)
     stats['processed'] = count
     return stats
 
@@ -431,4 +431,53 @@ def test_former_dev_root_manifest_cannot_claim_files_inside_photos(download):
         backup(library([Album(photos=[photo()])]), policy='delete')
     assert existing.read_bytes() == b'precious'
     assert old.read_bytes() == b'old'
+    download.assert_not_called()
+
+
+
+def test_automatic_selection_adds_new_albums_and_keeps_id_exclusions(download):
+    own = Album('own', 'Holiday', photos=[photo('own', 'own.jpg')])
+    excluded = Album('skip', 'Recent', photos=[photo('skip', 'skip.jpg')])
+    lib = SelectedLibrary([own, excluded])
+    assert backup(lib, excluded=['skip'])['downloaded'] == 1
+    excluded.name = 'Renamed collection'
+    lib.server_albums.return_value.append(Album('new', 'New album', photos=[photo('new', 'new.jpg')]))
+    result = backup(lib, excluded=['skip'])
+    assert result['downloaded'] == 1 and result['skipped'] == 1
+    assert files() == ['dest/photos/personal/albums/Holiday/own.jpg',
+                       'dest/photos/personal/albums/New album/new.jpg']
+    assert download.call_count == 2
+
+
+@pytest.mark.parametrize('policy', ['delete', 'archive'])
+def test_excluded_albums_and_unfiled_are_preserved_on_later_runs(download, policy):
+    lib = library([Album('a', 'First', photos=[photo('a', 'a.jpg')]),
+                   Album('b', 'Second', photos=[photo('b', 'b.jpg')])], [photo('u', 'u.jpg')])
+    backup(lib)
+    original = files()
+    for _ in range(2):
+        backup(lib, excluded=['b'], policy=policy)
+    assert files() == original
+    assert not list(bs.settings.archive_path.rglob('*.jpg'))
+    # Deletion inside a still-included album follows the explicit policy.
+    lib.server_albums.return_value[0].photos.clear()
+    backup(lib, excluded=['b'], policy=policy)
+    assert files() == ['dest/photos/personal/albums/Second/b.jpg',
+                       'dest/photos/personal/albums/_unfiled/u.jpg']
+
+
+def test_exclusions_survive_temporary_absence_and_same_id_return(download):
+    lib = SelectedLibrary([Album('a', 'Included', photos=[photo('a')])])
+    backup(lib, excluded=['missing'])
+    lib.server_albums.return_value.append(Album('missing', 'Returned', photos=[photo('missing')]))
+    backup(lib, excluded=['missing'])
+    assert len(files()) == download.call_count == 1
+
+
+def test_automatic_exclusions_apply_to_preview_without_downloads(download):
+    lib = SelectedLibrary([Album('a', 'Included', photos=[photo('a')]),
+                           Album('b', 'Excluded', photos=[photo('b')])])
+    stats = backup(lib, excluded=['b'], dry_run=True)
+    assert stats['preview'] == ['dest/photos/personal/albums/Included/original.jpg']
+    assert not files()
     download.assert_not_called()

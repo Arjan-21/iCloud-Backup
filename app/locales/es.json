@@ -577,7 +577,11 @@
   "tpl.account.all_photo_albums": "Todos los álbumes, incluidos los nuevos",
   "tpl.account.include_unfiled": "Incluir también fotos sin álbum",
   "tpl.account.load_albums": "Cargar álbumes",
-  "tpl.account.album_selection_hint": "Solo estructura por álbumes. Desmarca Todos para elegir. Sin selección no se copia ninguna foto. Se conservan álbumes excluidos y archivos existentes. Guarda y previsualiza.",
+  "tpl.account.album_selection_hint": "Solo para la estructura por álbumes. Carga las opciones, desmarca los álbumes no deseados, guarda y revisa la vista previa. Las exclusiones se conservan por ID, incluso al cambiar el nombre. Las fotos fuera de álbumes solo se incluyen cuando todos los álbumes están incluidos sin exclusiones. Los archivos locales existentes se conservan.",
   "backup.selected_albums_unavailable": "Metadatos no disponibles o álbum guardado ausente. Recarga y selecciona; no se usa toda la biblioteca como alternativa.",
-  "js.account.albums_unavailable": "No se pueden cargar los álbumes. Revisa acceso y biblioteca. Se conservan las selecciones guardadas."
+  "js.account.albums_unavailable": "No se pueden cargar los álbumes. Revisa acceso y biblioteca. Se conservan las selecciones guardadas.",
+  "tpl.account.auto_photo_albums": "Los álbumes nuevos se incluyen automáticamente. Desmarca solo los álbumes que quieras excluir.",
+  "tpl.account.manual_photo_albums": "Solo se incluyen los álbumes marcados. Usa Seleccionar todo para incluir automáticamente los álbumes nuevos.",
+  "tpl.account.select_all_albums": "Seleccionar todo, incluidos los álbumes nuevos",
+  "tpl.account.select_no_albums": "Deseleccionar todo"
 }
