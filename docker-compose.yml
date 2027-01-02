@@ -23,6 +23,10 @@ services:
       #   bind:
       #     propagation: rslave
     environment:
+      # For Unraid nobody:users, set PUID=99 PGID=100 UMASK=002.
+      - PUID=${PUID:-0}
+      - PGID=${PGID:-0}
+      - UMASK=${UMASK:-022}
       - TZ=${TZ:-Europe/Berlin}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       - BACKUP_TIMEOUT_SECONDS=${BACKUP_TIMEOUT_SECONDS:-21600}

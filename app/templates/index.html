@@ -178,9 +178,9 @@
                                         <span x-text="formatDate(backupStatuses[account.apple_id]?.last_backup_at)"></span>
                                     </span>
                                 </div>
-                                <div class="text-body-secondary mt-1" x-show="backupStatuses[account.apple_id]?.last_backup_duration_seconds">
+                                <div class="text-body-secondary mt-1" x-show="durationSeconds(backupStatuses[account.apple_id]) !== null">
                                     <i class="bi bi-hourglass-split me-1"></i>
-                                    {{ t('tpl.index.duration') }} <span x-text="formatDuration(backupStatuses[account.apple_id]?.last_backup_duration_seconds)"></span>
+                                    {{ t('tpl.index.duration') }} <span x-text="formatDuration(durationSeconds(backupStatuses[account.apple_id]))"></span>
                                 </div>
                             </div>
                         </template>
@@ -455,7 +455,11 @@ function dashboard() {
         tfaSmsDeviceIndex: null,
         tfaSmsSuccess: '',
 
+        clockNow: Date.now(),
+        clockInterval: null,
+
         async init() {
+            this.clockInterval = setInterval(() => { this.clockNow = Date.now(); }, 1000);
             await Promise.all([
                 this.loadAccounts(),
                 this.loadSchedule(),
@@ -468,6 +472,11 @@ function dashboard() {
                 this.loadBackupStatuses();
                 this.loadBackupDiskUsage();
             }, 10000);
+        },
+
+        destroy() {
+            if (this.clockInterval) clearInterval(this.clockInterval);
+            if (this.statusPollInterval) clearInterval(this.statusPollInterval);
         },
 
         async loadBackupDiskUsage() {
@@ -584,8 +593,17 @@ function dashboard() {
             return new Date(iso).toLocaleString(t('js.date_locale'));
         },
 
+        durationSeconds(status) {
+            if (!status) return null;
+            if (status.status === 'running') {
+                const start = Date.parse(status.last_backup_started_at);
+                return Number.isFinite(start) ? Math.max(0, Math.floor((this.clockNow - start) / 1000)) : null;
+            }
+            return status.last_backup_duration_seconds ?? null;
+        },
+
         formatDuration(seconds) {
-            if (!seconds || seconds < 0) return '';
+            if (seconds === null || seconds === undefined || seconds < 0) return '';
             const h = Math.floor(seconds / 3600);
             const m = Math.floor((seconds % 3600) / 60);
             const s = seconds % 60;

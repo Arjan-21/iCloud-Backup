@@ -583,5 +583,20 @@
   "tpl.account.auto_photo_albums": "I nuovi album vengono inclusi automaticamente. Deseleziona solo gli album da escludere.",
   "tpl.account.manual_photo_albums": "Sono inclusi solo gli album selezionati. Usa Seleziona tutto per includere automaticamente i nuovi album.",
   "tpl.account.select_all_albums": "Seleziona tutto, inclusi i nuovi album",
-  "tpl.account.select_no_albums": "Deseleziona tutto"
+  "tpl.account.select_no_albums": "Deseleziona tutto",
+  "backup.original_resource_unavailable": "Una risorsa fotografica originale o associata non è disponibile. Nessuna anteprima o JPEG sostitutivo è stato scaricato.",
+  "container.ids_together": "Imposta insieme PUID e PGID usando gli ID numerici dell’host.",
+  "container.invalid_id": "{name} deve essere un ID numerico compreso tra 0 e 4294967294.",
+  "container.invalid_umask": "UMASK deve essere una maschera ottale come 022, 002 o 077.",
+  "container.invalid_path": "{name} deve essere un percorso assoluto dei dati, diverso da /.",
+  "container.system_path": "{name} non deve indicare una directory di sistema del contenitore.",
+  "container.symlink_path": "{name} non deve contenere directory con collegamenti simbolici.",
+  "container.overlap": "CONFIG_PATH non deve contenere la directory dei backup o degli archivi.",
+  "container.no_command": "Non è stato fornito alcun comando applicativo.",
+  "container.user_mismatch": "PUID/PGID non corrispondono a Docker --user. Avvia come root per cambiare identità oppure usa ID corrispondenti.",
+  "container.failed": "Avvio del contenitore non riuscito: {error}",
+  "container.access_hint": "Controlla PUID/PGID e l’accesso host a /config, /backups e /archive. I contenuti esistenti dei backup e degli archivi non vengono modificati ricorsivamente.",
+  "backup.folder_name_collision": "I nomi delle cartelle coincidono dopo la rimozione degli spazi finali: {name}. Nessuna cartella è stata unita.",
+  "backup.reminders_incomplete": "L’istantanea dei promemoria è incompleta o contiene dati illeggibili. Le esportazioni esistenti sono state conservate.",
+  "backup.unnamed_list": "Elenco senza nome"
 }

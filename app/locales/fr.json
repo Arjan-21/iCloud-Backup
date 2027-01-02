@@ -583,5 +583,20 @@
   "tpl.account.auto_photo_albums": "Les nouveaux albums sont inclus automatiquement. Décochez seulement les albums à exclure.",
   "tpl.account.manual_photo_albums": "Seuls les albums cochés sont inclus. Utilisez Tout sélectionner pour inclure automatiquement les nouveaux albums.",
   "tpl.account.select_all_albums": "Tout sélectionner, y compris les nouveaux albums",
-  "tpl.account.select_no_albums": "Tout désélectionner"
+  "tpl.account.select_no_albums": "Tout désélectionner",
+  "backup.original_resource_unavailable": "Une ressource photo originale ou associée est indisponible. Aucun aperçu ni JPEG de remplacement n’a été téléchargé.",
+  "container.ids_together": "Définissez PUID et PGID ensemble avec les identifiants numériques de l’hôte.",
+  "container.invalid_id": "{name} doit être un identifiant numérique entre 0 et 4294967294.",
+  "container.invalid_umask": "UMASK doit être un masque octal tel que 022, 002 ou 077.",
+  "container.invalid_path": "{name} doit être un chemin absolu de données, différent de /.",
+  "container.system_path": "{name} ne doit pas désigner un répertoire système du conteneur.",
+  "container.symlink_path": "{name} ne doit pas contenir de liens symboliques vers des répertoires.",
+  "container.overlap": "CONFIG_PATH ne doit pas contenir le répertoire de sauvegarde ou d’archive.",
+  "container.no_command": "Aucune commande d’application n’a été fournie.",
+  "container.user_mismatch": "PUID/PGID ne correspondent pas à Docker --user. Démarrez comme root pour changer d’identité, ou utilisez les mêmes identifiants.",
+  "container.failed": "Échec du démarrage du conteneur : {error}",
+  "container.access_hint": "Vérifiez PUID/PGID et l’accès de l’hôte à /config, /backups et /archive. Le contenu existant des sauvegardes et archives n’est pas modifié récursivement.",
+  "backup.folder_name_collision": "Des noms de dossiers deviennent identiques après suppression des espaces finaux : {name}. Aucun dossier n’a été fusionné.",
+  "backup.reminders_incomplete": "L’instantané des rappels est incomplet ou contient des données illisibles. Les exports existants ont été conservés.",
+  "backup.unnamed_list": "Liste sans nom"
 }

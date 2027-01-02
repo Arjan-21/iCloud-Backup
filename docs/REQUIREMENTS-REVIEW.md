@@ -61,14 +61,14 @@ to the separate roots without moving or deleting the combined output.
 | Combined libraries are optional | False by default; common photos root, validation, collision, ownership and switching tests | Historical folders are not moved; conflicting names stop by default |
 | Safe defaults and migration | Existing layout remains default; separate subdirectories or explicit common root; dry-run preview | No automatic import/reuse of historical data; preview plus test destination/keep policy required before migration |
 | No unintended local deletion | Manifest-only reconciliation; first run after changing layout/root additive; failure/corrupt-manifest tests | Later complete runs intentionally apply the configured delete/archive policy |
-| Names and metadata | Original media names/timestamps retained; conflicts fail unless suffixes explicitly allowed | Unsafe original names fail; album folder names are sanitized |
+| Names, original resources and metadata | Resource filenames/types and original bytes; alternative originals, Live Photo MOV, opaque Apple sidecar and generated XMP; independent tracking | Only resources and supported metadata exposed by Apple; see PHOTO-EXPORT.md; real exports remain unverified |
 | No Apple-file writes | Only metadata queries and streaming downloads in new layout code; fixtures only | No real account integration test performed |
 | Useful logs without secrets | Library/album context; response bodies omitted and URLs redacted in error diagnostics | Does not claim an exhaustive audit of every dependency's DEBUG log |
 | Test coverage | Full application suite, workflow/UI suite, Docker suite and HTTP smoke previously passed; additional combined-root tests now included | Passing mocks do not establish Apple's production API availability |
 | Unraid dev build/update guidance | `docs/ICLOUD-ACCESS.md`: mutable PR tag vs fixed commit tag, switching back after merge | Actual NAS update and first owner-requested dev publish need validation |
 
-Current verification: **314 application tests passed on the host and in the
-built Docker image**, plus **30 workflow/UI tests**, Actions lint with
+Current verification: **356 application tests passed on the host** (one root-only
+check skipped), **357 passed inside Docker**, plus **31 workflow/UI tests**, Actions lint with
 ShellCheck and a clean diff check. No real Apple account was used.
 
 ## Acceptance conclusion

@@ -583,5 +583,20 @@
   "tpl.account.auto_photo_albums": "New albums are automatically included. Uncheck only the albums you want to exclude.",
   "tpl.account.manual_photo_albums": "Only checked albums are included. Use Select all to include new albums automatically.",
   "tpl.account.select_all_albums": "Select all, including new albums",
-  "tpl.account.select_no_albums": "Select none"
+  "tpl.account.select_no_albums": "Select none",
+  "backup.original_resource_unavailable": "An original photo resource or companion is unavailable. No preview or JPEG fallback was downloaded.",
+  "container.ids_together": "Set PUID and PGID together, using numeric host IDs.",
+  "container.invalid_id": "{name} must be a numeric ID between 0 and 4294967294.",
+  "container.invalid_umask": "UMASK must be an octal mask such as 022, 002 or 077.",
+  "container.invalid_path": "{name} must be an absolute data-directory path, not /.",
+  "container.system_path": "{name} must not point into a container system directory.",
+  "container.symlink_path": "{name} must not contain symlinked directories.",
+  "container.overlap": "CONFIG_PATH must not contain the backup or archive directory.",
+  "container.no_command": "No application command was supplied.",
+  "container.user_mismatch": "PUID/PGID do not match Docker --user. Start as root to drop privileges, or use matching IDs.",
+  "container.failed": "Container startup failed: {error}",
+  "container.access_hint": "Check PUID/PGID and host access to /config, /backups and /archive. Existing backup/archive contents are not recursively changed.",
+  "backup.folder_name_collision": "Folder names collide after trimming whitespace: {name}. No folders were merged.",
+  "backup.reminders_incomplete": "The Reminders snapshot is incomplete or contains unreadable content. Existing exports were preserved.",
+  "backup.unnamed_list": "Unnamed list"
 }

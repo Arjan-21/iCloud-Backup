@@ -20,7 +20,7 @@ def digest(value):
 
 def component(value):
     """Keep normal names; disambiguate sanitized names deterministically."""
-    original = str(value or '')
+    original = str(value or '').rstrip()
     clean = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', original).rstrip(' .')[:180]
     if clean in ('', '.', '..'):
         clean = 'unnamed'
@@ -131,7 +131,7 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
     _, active = state_paths(destination, library_id)
     excluded = set(excluded_ids or [])
     use_unfiled = include_unfiled and selected_ids is None and not excluded
-    active_mode = layout + (':combined' if combined else ':photos')
+    active_mode = layout + (':combined' if combined else ':photos') + ':bundle-v1:names-v2'
     if layout == 'albums':
         selection = [sorted(set(selected_ids)) if selected_ids is not None else None,
                      bool(use_unfiled), sorted(excluded)]
@@ -149,7 +149,13 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
     stats['preview'] = []
     stats['layout'] = layout
 
+    from app.services.photo_export import parts
+
     def process(photo, folder, album_id):
+        for part in parts(photo):
+            process_part(part, folder, album_id)
+
+    def process_part(photo, folder, album_id):
         nonlocal processed
         bs._check_cancel(config_id)
         if not photo.id:
@@ -179,6 +185,7 @@ def backup(library, destination, library_id, layout, shared, excludes, stats,
             target = confined(root, rel)
             if target.exists() and (not record or record.get('path') != str(rel)):
                 raise ValueError(t('backup.layout_name_conflict') % str(rel))
+        photo.exported_filename = Path(rel).name
         rel = str(rel)
         if rel.casefold() in claimed and claimed[rel.casefold()] != identity:
             raise ValueError(t('backup.layout_name_conflict') % str(rel))

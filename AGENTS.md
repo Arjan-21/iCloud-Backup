@@ -299,3 +299,24 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
   include unfiled assets. Keep fixed selections fixed when upgrading; Select all
   clears exclusions and opts into automatic new albums. Missing selected IDs fail closed. Preserve deselected local files
   even on later delete/archive runs; date layouts remain full-library.
+
+- Photo exports use `photo_export.parts()` in both legacy and manifest layouts.
+  Preserve original resource bytes and resource filenames; never use preview
+  renditions as a fallback. Include alternate originals, original motion, opaque
+  Apple sidecars and generated XMP. Missing advertised parts fail explicitly.
+  Keep each part independently tracked; never let a cached still skip companions.
+  XMP uses the pinned pyicloud materialize renderer; it does not preserve every
+  proprietary Apple edit. Legacy bundle cleanup is restricted to cache-owned paths.
+- Clear previous message/duration/stats only when a new persisted start is set.
+  Both status-page clocks tick locally; do not add one-second API polling.
+
+- Docker identity is configured by `docker/entrypoint.py` through PUID/PGID and
+  UMASK. Drop privileges before persisted config access; preserve stricter modes
+  and never recursively chown backups/archive. See CONTAINER-PERMISSIONS.md.
+- Trailing folder whitespace is trimmed locally; keep exact Apple lookup names.
+  Photo collisions use IDs; Drive collisions fail explicitly. The Drive source
+  path remains the etag/exclusion key; cleanup uses normalized local paths and
+  must preserve unchanged cached subtrees and legacy whitespace directories.
+- Reminders use scoped content-list reads, including completed tasks. Failed or
+  incomplete fetches are unavailable and retried. Reconcile only manifest-owned
+  JSON after a complete scan; groups are metadata, not content lists.
