@@ -583,5 +583,6 @@
   "tpl.account.auto_photo_albums": "I nuovi album vengono inclusi automaticamente. Deseleziona solo gli album da escludere.",
   "tpl.account.manual_photo_albums": "Sono inclusi solo gli album selezionati. Usa Seleziona tutto per includere automaticamente i nuovi album.",
   "tpl.account.select_all_albums": "Seleziona tutto, inclusi i nuovi album",
-  "tpl.account.select_no_albums": "Deseleziona tutto"
+  "tpl.account.select_no_albums": "Deseleziona tutto",
+  "backup.original_resource_unavailable": "Una risorsa fotografica originale o associata non è disponibile. Nessuna anteprima o JPEG sostitutivo è stato scaricato."
 }

@@ -62,3 +62,21 @@ class TestBackupStatusLifecycle:
         assert response["status"] == "running"
         assert response["message"] is None
         assert update_status == []
+
+
+def test_new_run_clears_previous_result_without_erasing_last_completion(tmp_path, monkeypatch):
+    monkeypatch.setattr(config_store, '_CONFIG_FILE', tmp_path / 'config.yaml')
+    account='status@example.test'
+    config_store.add_account(account,status='authenticated')
+    config_store.update_backup_status(account,'error',message='Old error',stats={'photos':{'errors':5}},
+                                      at='2026-01-01T10:00:00+00:00',duration_seconds=300)
+    config_store.update_backup_status(account,'running',started_at='2026-01-02T10:00:00+00:00')
+    config=config_store.get_backup_config(account)
+    assert config['last_backup_message'] is None
+    assert config['last_backup_stats'] is None
+    assert config['last_backup_duration_seconds'] is None
+    assert config['last_backup_at']=='2026-01-01T10:00:00+00:00'
+    config_store.update_backup_status(account,'success',message='New result',duration_seconds=15)
+    config=config_store.get_backup_config(account)
+    assert config['last_backup_message']=='New result'
+    assert config['last_backup_duration_seconds']==15

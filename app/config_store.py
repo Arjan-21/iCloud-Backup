@@ -344,6 +344,10 @@ def update_backup_status(
             return
         if "backup" not in acc:
             acc["backup"] = _default_backup()
+        if status == "running" and started_at is not None:
+            acc["backup"]["last_backup_message"] = None
+            acc["backup"]["last_backup_duration_seconds"] = None
+            acc["backup"]["last_backup_stats"] = None
         acc["backup"]["last_backup_status"] = status
         if message is not None:
             acc["backup"]["last_backup_message"] = message

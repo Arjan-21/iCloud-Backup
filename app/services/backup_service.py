@@ -201,15 +201,16 @@ def _photo_fingerprint(photo) -> str | None:
     2. recordChangeTag – changes whenever the record is modified
     Falls back to None when neither is available.
     """
+    if getattr(photo, "export_fingerprint", None):
+        return photo.export_fingerprint
     try:
         master = getattr(photo, "_master_record", None) or {}
-        fields = master.get("fields", {})
-
-        fp = fields.get("resOriginalFingerprint", {}).get("value")
+        from pyicloud.services.photos.mappers import record_field_value
+        fp = record_field_value(master, "resOriginalFingerprint")
         if fp:
             return f"fp:{fp}"
 
-        ct = master.get("recordChangeTag")
+        ct = master.get("recordChangeTag") if isinstance(master, dict) else getattr(master, "recordChangeTag", None)
         if ct:
             return f"ct:{ct}"
     except Exception:
@@ -1035,11 +1036,12 @@ def _download_photo(photo, local_path: Path, stats: dict) -> None:
     try:
         versions = photo.versions
         version_info = versions.get("original")
-        if not version_info or not version_info.get("url"):
+        if not version_info or (not version_info.get("url") and "content" not in version_info):
             log.warning(t("backup.no_download_url"), fname)
             stats["errors"] += 1
             return
-        url = version_info["url"]
+        url = version_info.get("url")
+        content = version_info.get("content")
     except Exception as exc:
         log.error(t("backup.version_fetch_error"), fname, type(exc).__name__)
         stats["errors"] += 1
@@ -1048,8 +1050,9 @@ def _download_photo(photo, local_path: Path, stats: dict) -> None:
     # Stream download via the iCloud session (handles auth cookies)
     response = None
     try:
-        response = photo._service.session.get(url, stream=True)
-        response.raise_for_status()
+        if content is None:
+            response = photo._service.session.get(url, stream=True)
+            response.raise_for_status()
     except Exception as exc:
         log.error(t("backup.download_error_for"), fname, type(exc).__name__)
         stats["errors"] += 1
@@ -1060,9 +1063,15 @@ def _download_photo(photo, local_path: Path, stats: dict) -> None:
     tmp_path = local_path.with_suffix(local_path.suffix + ".tmp")
     try:
         with open(tmp_path, "wb") as fh:
-            for chunk in response.iter_content(chunk_size=256 * 1024):
+            written = 0
+            chunks = (content,) if content is not None else response.iter_content(chunk_size=256 * 1024)
+            for chunk in chunks:
                 if chunk:
                     fh.write(chunk)
+                    written += len(chunk)
+        expected_size = version_info.get("size")
+        if expected_size is not None and written != expected_size:
+            raise OSError("Incomplete photo resource")
         tmp_path.rename(local_path)
     except Exception as exc:
         log.error(t("backup.write_error_for"), local_path.name, type(exc).__name__)
@@ -1071,7 +1080,8 @@ def _download_photo(photo, local_path: Path, stats: dict) -> None:
         stats["errors"] += 1
         return
     finally:
-        response.close()
+        if response is not None:
+            response.close()
 
     # Preserve photo timestamp
     dt = _photo_date(photo)
@@ -1099,6 +1109,8 @@ def _process_photo(photo, dest_path: Path, excludes: list[str] | None,
     filename = getattr(photo, "filename", None)
     if not filename:
         return None, False
+    if Path(filename).name != filename or filename in (".", "..") or "\\" in filename or any(ord(c) < 32 for c in filename):
+        raise ValueError(t("backup.layout_asset_invalid"))
 
     if excludes and is_excluded(filename, excludes):
         return filename, False
@@ -1109,60 +1121,41 @@ def _process_photo(photo, dest_path: Path, excludes: list[str] | None,
         sub = dest_path / f"{dt:%Y}" / f"{dt:%m}" / f"{dt:%d}"
     else:
         sub = dest_path / "unknown_date"
+    from app.services.photo_layout import confined
+    sub = confined(dest_path, sub.relative_to(dest_path))
     if not dry_run:
         sub.mkdir(parents=True, exist_ok=True)
 
-    local_path = sub / filename
-
-    # --- Change detection ---
-    if local_path.exists():
-        photo_id = getattr(photo, "id", None)
-        remote_fp = _photo_fingerprint(photo)
-
-        # 1) Fingerprint/ChangeTag cache check (most reliable)
-        if photo_cache is not None and photo_id and remote_fp:
-            cached_fp = photo_cache.get(str(photo_id))
-            if cached_fp and cached_fp == remote_fp:
-                log.debug(t("backup.photo_cache_hit"), filename)
-                stats["skipped"] += 1
-                return filename, True
-
-        # 2) Fallback: size comparison
-        remote_size = getattr(photo, "size", None)
-        if remote_size is not None:
-            if local_path.stat().st_size == remote_size:
-                # Size matches – update cache entry and skip
-                if photo_cache is not None and photo_id and remote_fp:
-                    photo_cache[str(photo_id)] = remote_fp
-                stats["skipped"] += 1
-                return filename, True
-            # Size mismatch → re-download (handled below)
-        else:
-            # No remote size and no fingerprint match → trust file existence
-            if not remote_fp:
-                log.debug(t("backup.photo_no_size_fingerprint"), filename)
-                stats["skipped"] += 1
-                return filename, True
+    photo_id = str(getattr(photo, "id", ""))
+    remote_fp = _photo_fingerprint(photo)
+    cached = photo_cache.get(photo_id) if photo_cache is not None else None
+    owned = (isinstance(cached, dict) and cached.get("source_filename") == filename
+             and cached.get("filename") and cached.get("path") == str((sub / cached["filename"]).relative_to(dest_path)))
+    local_name = cached["filename"] if owned else filename
+    if Path(local_name).name != local_name or local_name in (".", "..") or "\\" in local_name:
+        raise ValueError(t("backup.layout_asset_invalid"))
+    local_path = confined(dest_path, (sub / local_name).relative_to(dest_path))
+    remote_size = getattr(photo, "size", None)
+    cached_fp = cached.get("fingerprint") if isinstance(cached, dict) else cached
+    if local_path.is_file() and cached_fp == remote_fp and remote_fp and (
+            remote_size is None or local_path.stat().st_size == remote_size):
+        stats["skipped"] += 1
+        photo.exported_filename = local_name
+        return local_name, True
 
     if dry_run:
-        log.info(t("backup.dry_run_would_download"), filename)
         stats["downloaded"] += 1
-        return filename, False
-
-    # Handle filename collisions (different photo, same name)
-    if local_path.exists():
+        photo.exported_filename = local_name
+        return local_name, False
+    if local_path.exists() and not owned:
         local_path = _unique_path(local_path)
-
+    before_errors = stats["errors"]
     _download_photo(photo, local_path, stats)
-
-    # Update cache after successful download
-    if photo_cache is not None:
-        photo_id = getattr(photo, "id", None)
-        remote_fp = _photo_fingerprint(photo)
-        if photo_id and remote_fp:
-            photo_cache[str(photo_id)] = remote_fp
-
-    return filename, False
+    if photo_cache is not None and stats["errors"] == before_errors and local_path.is_file():
+        photo_cache[photo_id] = {"fingerprint": remote_fp, "filename": local_path.name,
+                                 "path": str(local_path.relative_to(dest_path)), "source_filename": filename}
+    photo.exported_filename = local_path.name
+    return local_path.name, False
 
 
 def _reconcile_photos(
@@ -1172,6 +1165,7 @@ def _reconcile_photos(
     archive_dest: Path,
     stats: dict,
     dry_run: bool,
+    owned_files: set[str] | None = None,
 ) -> None:
     """Remove / archive local photos that no longer exist in iCloud."""
     if dry_run or sync_policy == SyncPolicy.KEEP:
@@ -1180,7 +1174,9 @@ def _reconcile_photos(
         return
 
     try:
-        for local_file in local_dir.rglob("*"):
+        from app.services.photo_layout import confined
+        candidates = (confined(local_dir, path) for path in owned_files) if owned_files is not None else local_dir.rglob("*")
+        for local_file in candidates:
             if not local_file.is_file() or local_file.name.endswith(".tmp"):
                 continue
             rel = str(local_file.relative_to(local_dir))
@@ -1227,11 +1223,16 @@ def _backup_photo_library(
     had_errors = False
 
     # Load photo fingerprint cache
-    photo_cache = _load_photo_cache(destination, label) if destination else {}
+    photo_cache = _load_photo_cache(destination, label + ":original-bundle-v1") if destination else {}
+    previous_owned = {entry["path"] for entry in photo_cache.values()
+                      if isinstance(entry, dict) and isinstance(entry.get("path"), str)}
+    first_bundle_run = not photo_cache
     cache_size_before = len(photo_cache)
+    start_errors = stats["errors"]
+    from app.services.photo_export import parts
 
     try:
-        for photo in library_photos:
+        for photo in (part for asset in library_photos for part in parts(asset)):
             _check_cancel(config_id)
             fname, was_skipped = _process_photo(
                 photo, dest_dir, excludes, stats, dry_run,
@@ -1270,9 +1271,11 @@ def _backup_photo_library(
         label, processed, stats["downloaded"], stats["skipped"], stats["errors"],
     )
 
+    had_errors = had_errors or stats["errors"] > start_errors
+
     # Save photo cache (only when no errors occurred)
     if destination and not dry_run and not had_errors and photo_cache:
-        _save_photo_cache(destination, label, photo_cache)
+        _save_photo_cache(destination, label + ":original-bundle-v1", photo_cache)
         new_entries = len(photo_cache) - cache_size_before
         if new_entries > 0:
             log.info(t("backup.photo_cache_updated"),
@@ -1281,8 +1284,8 @@ def _backup_photo_library(
     # Never reconcile after a broken iteration: remote_files would be
     # incomplete and photos that still exist in iCloud would be
     # deleted/archived locally.
-    if processed > 0 and not had_errors and sync_policy != SyncPolicy.KEEP:
-        _reconcile_photos(dest_dir, remote_files, sync_policy, archive_base, stats, dry_run)
+    if processed > 0 and not had_errors and not first_bundle_run and sync_policy != SyncPolicy.KEEP:
+        _reconcile_photos(dest_dir, remote_files, sync_policy, archive_base, stats, dry_run, owned_files=previous_owned)
     elif had_errors and sync_policy != SyncPolicy.KEEP:
         log.warning(
             t("backup.reconcile_skipped"), label,

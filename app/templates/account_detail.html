@@ -623,9 +623,9 @@
                         <p class="small text-body-secondary mb-1" x-show="backupStatus.last_backup_at">
                             {{ t('tpl.account.last_backup') }} <span x-text="formatDate(backupStatus.last_backup_at)"></span>
                         </p>
-                        <p class="small text-body-secondary mb-1" x-show="backupStatus.last_backup_duration_seconds">
+                        <p class="small text-body-secondary mb-1" x-show="durationSeconds(backupStatus) !== null">
                             <i class="bi bi-hourglass-split me-1"></i>
-                            {{ t('tpl.account.duration') }} <span x-text="formatDuration(backupStatus.last_backup_duration_seconds)"></span>
+                            {{ t('tpl.account.duration') }} <span x-text="formatDuration(durationSeconds(backupStatus))"></span>
                         </p>
                         <p class="small mb-0" x-show="backupStatus.message" x-text="backupStatus.message"></p>
 
@@ -981,7 +981,11 @@ function accountConfig(appleId) {
         tfaSmsSuccess: '',
         resendingCode: false,
 
+        clockNow: Date.now(),
+        clockInterval: null,
+
         async init() {
+            this.clockInterval = setInterval(() => { this.clockNow = Date.now(); }, 1000);
             await Promise.all([
                 this.loadAccount(),
                 this.loadConfig(),
@@ -996,6 +1000,7 @@ function accountConfig(appleId) {
         },
 
         destroy() {
+            if (this.clockInterval) clearInterval(this.clockInterval);
             if (this.statusInterval) clearInterval(this.statusInterval);
             if (this.progressInterval) clearInterval(this.progressInterval);
         },
@@ -1557,8 +1562,17 @@ function accountConfig(appleId) {
             return new Date(iso).toLocaleString(t('js.date_locale'));
         },
 
+        durationSeconds(status) {
+            if (!status) return null;
+            if (status.status === 'running') {
+                const start = Date.parse(status.last_backup_started_at);
+                return Number.isFinite(start) ? Math.max(0, Math.floor((this.clockNow - start) / 1000)) : null;
+            }
+            return status.last_backup_duration_seconds ?? null;
+        },
+
         formatDuration(seconds) {
-            if (!seconds || seconds < 0) return '';
+            if (seconds === null || seconds === undefined || seconds < 0) return '';
             const h = Math.floor(seconds / 3600);
             const m = Math.floor((seconds % 3600) / 60);
             const s = seconds % 60;

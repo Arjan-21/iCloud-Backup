@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An explicit filename-conflict policy preserving original names by default.
 
 ### Fixed
+- Export original photo resources, alternate originals, Live Photo motion, opaque Apple sidecars and generated XMP without preview conversion.
+- Show a live current-run duration on both status views and clear previous results when a new backup starts.
 - Avoid automatic ADP service requests when opening account settings.
 - Validate authentication without requiring Drive access so Photos can continue independently.
 - Allow explicitly selected shared Drive folders and report actual access denials.
