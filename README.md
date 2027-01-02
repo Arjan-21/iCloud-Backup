@@ -72,6 +72,8 @@ The web UI footer also shows the version.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `PUID` / `PGID` | Current UID/GID (normally `0:0`) | App/worker identity; Unraid nobody:users is normally `99:100`. Set both together. |
+| `UMASK` | `022` | Creation mask; Unraid group-writable files: `002`. Existing file modes stay unchanged. |
 | `AUTH_PASSWORD` | *(random, logged)* | Password for the web UI. If not set, a random password is generated and printed to the log on startup. |
 | `SECRET_KEY` | *(uses AUTH_PASSWORD)* | Secret for session cookie signing. Falls back to `AUTH_PASSWORD` if not set. |
 | `ICLOUD_SECRET_KEY` | *(uses SECRET_KEY / AUTH_PASSWORD)* | Key for encrypting stored iCloud passwords (opt-in "remember password" feature, Fernet). Falls back to `SECRET_KEY`, then `AUTH_PASSWORD`. If none of these is explicitly set, passwords cannot be stored. Changing the key invalidates already stored passwords. |
@@ -87,6 +89,12 @@ The web UI footer also shows the version.
 > Notification settings (Pushover) are configured in the web UI under
 > **Settings** and stored in `/config/config.yaml`. They are no longer
 > set via environment variables.
+
+See [Docker ownership and Unraid permissions](docs/CONTAINER-PERMISSIONS.md)
+for examples and existing-data ownership preparation.
+
+See [folder-name normalization and Reminders](docs/FOLDER-NAMES-AND-REMINDERS.md)
+for whitespace handling, export order, retries and JSON export limits.
 
 ### Volumes
 

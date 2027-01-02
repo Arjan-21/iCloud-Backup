@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Configure the container app/worker UID, GID and creation mask through PUID, PGID and UMASK, including Unraid nobody:users.
 - Automatically include new photo albums while retaining stable-ID exclusions, with Select all and Select none controls.
 - Choose personal/shared photo albums by stable ID, with explicit all/new-albums and unfiled options; preserve deselected local files.
 - Optionally combine matching personal/shared photo layouts inside the configured destination’s photos folder, keeping per-library ownership separate.
@@ -16,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An explicit filename-conflict policy preserving original names by default.
 
 ### Fixed
+- Trim trailing whitespace in local Photos/Drive folder names without changing Apple lookup keys; reject Drive name collisions and preserve cached subtrees.
+- Retry unavailable Reminders exports, read scoped content lists, protect colliding list names and reconcile only manifest-owned JSON.
 - Export original photo resources, alternate originals, Live Photo motion, opaque Apple sidecars and generated XMP without preview conversion.
 - Show a live current-run duration on both status views and clear previous results when a new backup starts.
 - Avoid automatic ADP service requests when opening account settings.

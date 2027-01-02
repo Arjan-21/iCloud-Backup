@@ -238,8 +238,8 @@ was performed for this change.
   or Photos discovery. It runs with workflow tests on the host; production
   containers do not need Node.
 
-Verified locally: **323 application tests** passed on the host and inside the
-built Docker image; **31 workflow/UI tests**, Actions lint with ShellCheck and a clean diff check passed. Earlier container
+Verified locally: **356 application tests passed on the host** (one root-only
+check skipped), **357 passed inside Docker**, and **31 workflow/UI tests**, Actions lint with ShellCheck and a clean diff check passed. Earlier container
 HTTP smoke checks covered health, login, layout controls and the preview route.
 The production Dockerfile is unchanged; Cloud build validation mounted the
 managed CA through a temporary Dockerfile outside the checkout, keeping TLS

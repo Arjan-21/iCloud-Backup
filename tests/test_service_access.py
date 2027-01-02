@@ -42,7 +42,7 @@ def test_drive_failure_does_not_prevent_photos_backup(monkeypatch):
 
 @pytest.mark.parametrize('known_owner', [None, '_me'])
 def test_shared_folder_is_attempted_even_without_ownership_metadata(monkeypatch, known_owner):
-    node = SimpleNamespace(data={'shareID': {'zoneID': {'ownerRecordName': '_other'}}})
+    node = SimpleNamespace(type='folder', data={'shareID': {'zoneID': {'ownerRecordName': '_other'}}})
     monkeypatch.setattr(service, 'get_session', lambda _: SimpleNamespace(drive={'Huis': node}))
     monkeypatch.setattr(service, 'get_user_record', lambda _: known_owner)
     walk = Mock(return_value=[])

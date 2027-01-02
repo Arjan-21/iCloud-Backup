@@ -67,8 +67,8 @@ to the separate roots without moving or deleting the combined output.
 | Test coverage | Full application suite, workflow/UI suite, Docker suite and HTTP smoke previously passed; additional combined-root tests now included | Passing mocks do not establish Apple's production API availability |
 | Unraid dev build/update guidance | `docs/ICLOUD-ACCESS.md`: mutable PR tag vs fixed commit tag, switching back after merge | Actual NAS update and first owner-requested dev publish need validation |
 
-Current verification: **323 application tests passed on the host and in the
-built Docker image**, plus **31 workflow/UI tests**, Actions lint with
+Current verification: **356 application tests passed on the host** (one root-only
+check skipped), **357 passed inside Docker**, plus **31 workflow/UI tests**, Actions lint with
 ShellCheck and a clean diff check. No real Apple account was used.
 
 ## Acceptance conclusion

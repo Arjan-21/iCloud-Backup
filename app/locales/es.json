@@ -584,5 +584,19 @@
   "tpl.account.manual_photo_albums": "Solo se incluyen los álbumes marcados. Usa Seleccionar todo para incluir automáticamente los álbumes nuevos.",
   "tpl.account.select_all_albums": "Seleccionar todo, incluidos los álbumes nuevos",
   "tpl.account.select_no_albums": "Deseleccionar todo",
-  "backup.original_resource_unavailable": "Un recurso fotográfico original o complementario no está disponible. No se descargó ninguna vista previa ni JPEG alternativo."
+  "backup.original_resource_unavailable": "Un recurso fotográfico original o complementario no está disponible. No se descargó ninguna vista previa ni JPEG alternativo.",
+  "container.ids_together": "Configura PUID y PGID juntos usando los ID numéricos del host.",
+  "container.invalid_id": "{name} debe ser un ID numérico entre 0 y 4294967294.",
+  "container.invalid_umask": "UMASK debe ser una máscara octal como 022, 002 o 077.",
+  "container.invalid_path": "{name} debe ser una ruta absoluta de datos, distinta de /.",
+  "container.system_path": "{name} no debe apuntar a un directorio del sistema del contenedor.",
+  "container.symlink_path": "{name} no debe contener directorios con enlaces simbólicos.",
+  "container.overlap": "CONFIG_PATH no debe contener el directorio de copias ni el de archivo.",
+  "container.no_command": "No se proporcionó ningún comando de aplicación.",
+  "container.user_mismatch": "PUID/PGID no coinciden con Docker --user. Inicia como root para cambiar de identidad o usa ID coincidentes.",
+  "container.failed": "Error al iniciar el contenedor: {error}",
+  "container.access_hint": "Comprueba PUID/PGID y el acceso del host a /config, /backups y /archive. El contenido existente de copias y archivos no se modifica recursivamente.",
+  "backup.folder_name_collision": "Los nombres de carpetas coinciden al quitar espacios finales: {name}. No se fusionó ninguna carpeta.",
+  "backup.reminders_incomplete": "La captura de Recordatorios está incompleta o contiene datos ilegibles. Se conservaron las exportaciones existentes.",
+  "backup.unnamed_list": "Lista sin nombre"
 }

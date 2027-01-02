@@ -629,6 +629,47 @@ def _open_drive_node(node, rel_path: str, **kwargs):
 
         raise first_exc
 
+def _drive_component(name):
+    clean = str(name).rstrip()
+    if not clean or clean in ('.', '..') or '/' in clean or '\\' in clean or any(ord(c) < 32 for c in clean):
+        raise ValueError(t('backup.layout_path_invalid'))
+    return clean
+
+
+def _drive_children(node):
+    names = list(node) if isinstance(node, dict) else list(node.dir())
+    children = [(name, node[name]) for name in names]
+    used = set()
+    for name, child in children:
+        target = _drive_component(name) if child.type == 'folder' else name
+        key = target.casefold()
+        if key in used:
+            raise ValueError(t('backup.folder_name_collision', name=target))
+        used.add(key)
+    return children
+
+
+def _drive_folder(api, source_path):
+    node, local = api.drive, []
+    for name in source_path.split('/'):
+        children = dict(_drive_children(node))
+        node = children[name]  # Keep the exact Apple lookup name, including whitespace.
+        local.append(_drive_component(name))
+    return node, Path(*local)
+
+
+def _drive_local_path(source_path, folder=False):
+    pieces = source_path.split('/')
+    directories = pieces if folder else pieces[:-1]
+    result = [_drive_component(part) for part in directories]
+    if not folder:
+        name = pieces[-1]
+        if not name or name in ('.', '..') or '\\' in name or any(ord(c) < 32 for c in name):
+            raise ValueError(t('backup.layout_path_invalid'))
+        result.append(name)
+    return Path(*result)
+
+
 def _walk_remote(node, prefix: str = "", excludes: list[str] | None = None,
                  cache: dict | None = None):
     """Recursively yield ``(relative_path, node)`` for all files under *node*.
@@ -641,10 +682,9 @@ def _walk_remote(node, prefix: str = "", excludes: list[str] | None = None,
     excludes = excludes or []
     # An incomplete listing is not an empty folder. Let failures escape so
     # sync_drive_folder aborts before reconciliation can remove local files.
-    children = node.dir()
+    children = _drive_children(node)
 
-    for name in children:
-        child = node[name]
+    for name, child in children:
         rel = f"{prefix}/{name}" if prefix else name
 
         if is_excluded(rel, excludes):
@@ -658,6 +698,7 @@ def _walk_remote(node, prefix: str = "", excludes: list[str] | None = None,
                 cached_etag = cache.get(rel)
                 if cached_etag and cached_etag == child_etag:
                     log.debug(t("backup.cache_hit_etag"), rel)
+                    yield rel, None, child_etag
                     continue
 
             yield from _walk_remote(child, rel, excludes, cache)
@@ -763,14 +804,15 @@ def sync_drive_folder(
         return {**stats, "errors": 1}
 
     try:
-        folder_node = api.drive[folder_name]
+        folder_node, local_folder = _drive_folder(api, folder_name)
     except (KeyError, Exception) as exc:
         log.error(t("backup.folder_not_found"), folder_name, type(exc).__name__)
         return {**stats, "errors": 1}
 
     # Ownership metadata does not prove access denial. Try the explicitly
     # selected folder and let Apple's actual listing/download response decide.
-    dest = destination_path / folder_name
+    from app.services.photo_layout import confined
+    dest = confined(destination_path, local_folder)
     dest.mkdir(parents=True, exist_ok=True)
 
     # Adjust exclusion patterns: strip folder_name prefix from path patterns
@@ -779,10 +821,15 @@ def sync_drive_folder(
 
     # Load etag cache
     cache = _load_cache(destination_key, folder_name)
+    first_name_run = cache.get("_local_names_version") != 1
+    if first_name_run:
+        cache = {}
+    unchanged_folders = set()
     new_etags: dict[str, str] = {}
     pkg_sizes: dict[str, int] = cache.get("_package_sizes", {})
 
     remote_files: set[str] = set()
+    remote_source_files = set()
 
     for rel_path, node, etag in _walk_remote(folder_node, excludes=adjusted_excludes, cache=cache):
         _check_cancel(config_id)
@@ -790,10 +837,14 @@ def sync_drive_folder(
         # Folder etag sentinel
         if node is None and etag:
             new_etags[rel_path] = etag
+            if cache.get(rel_path) == etag:
+                unchanged_folders.add(_drive_local_path(rel_path, folder=True).as_posix())
             continue
 
-        remote_files.add(rel_path)
-        local_path = dest / rel_path
+        remote_source_files.add(rel_path)
+        local_rel = _drive_local_path(rel_path)
+        remote_files.add(local_rel.as_posix())
+        local_path = confined(dest, local_rel)
 
         # Package size cache: iCloud delivers bundles (e.g. .sparsebundle)
         # as compressed archives via package_token.  The metadata size
@@ -893,12 +944,16 @@ def sync_drive_folder(
             })
 
     # Handle local files that no longer exist remotely
-    if not dry_run and sync_policy != SyncPolicy.KEEP:
+    if not dry_run and not first_name_run and stats["errors"] == 0 and sync_policy != SyncPolicy.KEEP:
         archive_root = archive_base or (settings.archive_path / destination_key)
-        archive_dest = archive_root / "drive" / folder_name
+        archive_dest = archive_root / "drive" / local_folder
         for local_file in dest.rglob("*"):
             if local_file.is_file() and not local_file.name.endswith(".tmp"):
                 rel = str(local_file.relative_to(dest))
+                if any(part != part.rstrip() for part in Path(rel).parts[:-1]):
+                    continue  # Preserve old trailing-space directories during migration.
+                if any(rel.startswith(folder + "/") for folder in unchanged_folders):
+                    continue
                 if rel not in remote_files:
                     _apply_sync_policy(local_file, rel, sync_policy, archive_dest, stats)
 
@@ -908,12 +963,13 @@ def sync_drive_folder(
                 dirpath.rmdir()
 
     # Save etag cache only when no errors occurred
-    if stats["errors"] == 0:
+    if not dry_run and stats["errors"] == 0:
         cache.update(new_etags)
+        cache["_local_names_version"] = 1
         # Prune package sizes for files that no longer exist remotely
         if pkg_sizes:
             cache["_package_sizes"] = {
-                k: v for k, v in pkg_sizes.items() if k in remote_files
+                k: v for k, v in pkg_sizes.items() if k in remote_source_files
             }
         _save_cache(destination_key, folder_name, cache)
 
@@ -2178,99 +2234,87 @@ def run_reminders_backup(
             "downloaded": 0, "skipped": 0, "errors": 0,
         })
 
-    data = icloud_service.get_reminders(apple_id)
+    failure_info = {}
+    data = icloud_service.get_reminders(apple_id, failure_info=failure_info)
     if data is None:
-        log.error(t("backup.reminders_fetch_failed"), apple_id)
-        stats["errors"] += 1
-        return stats
+        log.error(t('backup.reminders_fetch_failed'), apple_id)
+        return {**stats, 'errors': 1, 'unavailable': True, **failure_info}
 
-    lists = data.get("lists", [])
-    reminders = data.get("reminders", [])
+    lists = data.get('lists')
+    reminders = data.get('reminders')
+    if not isinstance(lists, list) or not isinstance(reminders, list):
+        raise ValueError(t('backup.reminders_incomplete'))
 
-    dest_path = settings.backup_path / destination / "reminders"
+    def list_key(item, reminder=False):
+        identity = item.get('list_id' if reminder else 'id')
+        if not identity:
+            raise ValueError(t('backup.reminders_incomplete'))
+        return (item.get('scope', 'private'), item.get('zone_name', 'Reminders'),
+                item.get('zone_owner'), identity)
+
+    identities = [list_key(item) for item in lists]
+    if len(set(identities)) != len(identities):
+        raise ValueError(t('backup.reminders_incomplete'))
+    by_list = {key: [] for key in identities}
+    for reminder in reminders:
+        key = list_key(reminder, reminder=True)
+        if key not in by_list:
+            raise ValueError(t('backup.reminders_incomplete'))
+        by_list[key].append(reminder)
+
+    from app.services.photo_layout import confined, digest, read_json, write_json
+    dest_path = confined(settings.backup_path, Path(destination) / 'reminders')
     dest_path.mkdir(parents=True, exist_ok=True)
+    state_path = settings.config_path / ('.reminders-export-' + digest(destination) + '.json')
+    old = read_json(state_path, {'version': 1, 'files': {}})
+    if old.get('version') != 1 or not isinstance(old.get('files'), dict):
+        raise ValueError(t('backup.reminders_incomplete'))
+    previous = old['files']
+    bases = [_safe_filename(item.get('title') or t('backup.unnamed_list')) for item in lists]
+    files = {}
+    for item, key, base in zip(lists, identities, bases):
+        _check_cancel(config_id)
+        if base.casefold() == 'reminders' or sum(other.casefold() == base.casefold() for other in bases) > 1:
+            base += '--' + digest(repr(key))[:8]
+        filename = base + '.json'
+        payload = {'list': item, 'reminders': by_list[key]}
+        files[filename] = json.dumps(payload, ensure_ascii=False, indent=2, default=str)
+    files['reminders.json'] = json.dumps(data, ensure_ascii=False, indent=2, default=str)
 
-    cache_file = settings.config_path / f".icloud-reminders-cache-{destination}.json"
-    old_hashes: dict[str, str] = {}
-    if cache_file.exists():
-        try:
-            old_hashes = json.loads(cache_file.read_text())
-        except Exception:
-            pass
-
-    new_hashes: dict[str, str] = {}
-    written_files: set[str] = set()
-
-    log.info(
-        t("backup.reminders_found"),
-        apple_id, len(lists), len(reminders),
-    )
-
-    # Group reminders by list_id
-    by_list: dict[str, list[dict]] = {}
-    for rem in reminders:
-        by_list.setdefault(rem.get("list_id", ""), []).append(rem)
-
-    # Per-list JSON files
-    for lst in lists:
-        if _is_cancelled(config_id):
-            raise BackupCancelled()
-        list_id = lst.get("id", "")
-        title = lst.get("title") or "Unbenannt"
-        list_reminders = by_list.get(list_id, [])
-        payload = {"list": lst, "reminders": list_reminders}
-        try:
-            content = json.dumps(payload, ensure_ascii=False, indent=2, default=str)
-        except Exception as exc:
-            log.error(t("backup.reminder_list_error"), title, exc)
-            stats["errors"] += 1
-            continue
-
-        filename = f"{_safe_filename(title)}.json"
-        written_files.add(filename)
-        file_path = dest_path / filename
-        content_hash = hashlib.sha256(content.encode()).hexdigest()[:16]
-        new_hashes[list_id] = content_hash
-        if old_hashes.get(list_id) == content_hash and file_path.exists():
-            stats["skipped"] += 1
-            continue
-        try:
-            file_path.write_text(content, encoding="utf-8")
-            stats["downloaded"] += 1
-        except Exception as exc:
-            log.error(t("backup.write_error"), filename, exc)
-            stats["errors"] += 1
-
-    # Combined dump
+    # Stage all output before replacing any existing export. Failures never
+    # authorize cleanup or commit a new ownership manifest.
+    staged = []
+    current = {}
     try:
-        combined_path = dest_path / "reminders.json"
-        written_files.add("reminders.json")
-        combined_path.write_text(
-            json.dumps(data, ensure_ascii=False, indent=2, default=str),
-            encoding="utf-8",
-        )
-    except Exception as exc:
-        log.error(t("backup.write_reminders_json_error"), exc)
-        stats["errors"] += 1
-
-    # Remove stale files for deleted lists
-    for existing in dest_path.iterdir():
-        if existing.is_file() and existing.name not in written_files:
-            try:
-                existing.unlink()
-                log.debug(t("backup.reminder_list_removed"), existing.name)
-            except OSError:
-                pass
-
-    try:
-        cache_file.write_text(json.dumps(new_hashes, ensure_ascii=False))
+        for name, content in files.items():
+            target = confined(dest_path, name)
+            fingerprint = hashlib.sha256(content.encode()).hexdigest()
+            current[name] = fingerprint
+            if previous.get(name) == fingerprint and target.is_file() and target.read_text() == content:
+                stats['skipped'] += 1
+                continue
+            # Exclusive staged files honor the process UMASK, like other exports.
+            import secrets
+            temporary = dest_path / ('.reminders-' + secrets.token_hex(16) + '.tmp')
+            descriptor = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666)
+            staged.append((temporary, target))
+            with os.fdopen(descriptor, 'w', encoding='utf-8') as handle:
+                handle.write(content)
+        for temporary, target in staged:
+            temporary.replace(target)
+            stats['downloaded'] += 1
     except Exception:
-        pass
-
-    log.info(
-        t("backup.reminders_done"),
-        apple_id, stats["downloaded"], stats["skipped"], stats["errors"],
-    )
+        for temporary, _ in staged:
+            temporary.unlink(missing_ok=True)
+        raise
+    # Reconcile only files owned by a successful manifest, never arbitrary
+    # historical files or a partial response. First adoption is additive.
+    for name in previous.keys() - current.keys():
+        target = confined(dest_path, name)
+        if target.is_file():
+            target.unlink()
+    write_json(state_path, {'version': 1, 'files': current})
+    log.info(t('backup.reminders_done'), apple_id, stats['downloaded'], stats['skipped'], stats['errors'])
     return stats
 
 

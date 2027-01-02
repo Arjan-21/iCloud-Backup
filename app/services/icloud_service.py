@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Callable, TypeVar
 
 from pyicloud.exceptions import (
+    PyiCloud2FARequiredException,
+    PyiCloud2SARequiredException,
     PyiCloudAccountLockedException,
     PyiCloudAPIResponseException,
     PyiCloudConnectionException,
@@ -877,26 +879,60 @@ def _is_missing_zone_error(exc: Exception) -> bool:
     return any(marker in haystack for marker in markers)
 
 
-def get_reminders(apple_id: str) -> dict | None:
+def get_reminders(apple_id: str, failure_info: dict | None = None) -> dict | None:
     """Fetch all reminder lists and reminders for the given account.
 
     Returns ``{"lists": [...], "reminders": [...]}`` (each a plain dict) or
     None when no session is available / the service is unreachable. An account
     without a Reminders zone yields empty lists rather than an error.
     """
-    api = get_session(apple_id)
-    if api is None:
-        return None
-
+    source_lists = []
     try:
-        lists = [_model_to_dict(lst) for lst in api.reminders.lists()]
-        reminders = [_reminder_to_dict(rem) for rem in api.reminders.reminders()]
-        return {"lists": lists, "reminders": reminders}
+        api = get_session(apple_id)
+        if api is None:
+            if failure_info is not None:
+                failure_info.update(cause=t('icloud.no_session'), detail=t('icloud.no_session'))
+            return None
+        service = api.reminders
+        for item in service.lists():
+            source_lists.append(item)
+        # pyicloud can skip unavailable shared zones. Never call that a complete
+        # empty snapshot that could authorize deleting existing list exports.
+        order = getattr(service, '_discovery_order', None)
+        committed = getattr(service, '_committed_discovery_order', None)
+        if isinstance(order, int) and isinstance(committed, int) and order != committed:
+            raise ValueError(t('backup.reminders_incomplete'))
+        lists = [_model_to_dict(item) for item in source_lists if not _model_to_dict(item).get('deleted')]
+        if callable(getattr(service, 'list_reminders', None)):
+            reminders = []
+            for item in source_lists:
+                metadata = _model_to_dict(item)
+                if metadata.get('deleted') or metadata.get('is_group'):
+                    continue
+                batch = service.list_reminders(item, include_completed=True)
+                for reminder in batch.reminders:
+                    data = _reminder_to_dict(reminder)
+                    if data.get('undecodable_text_fields'):
+                        raise ValueError(t('backup.reminders_incomplete'))
+                    reminders.append(data)
+        else:
+            # Keep compatibility with existing simple adapters; the pinned
+            # production service always takes the scoped compound-read path.
+            reminders = [_reminder_to_dict(item) for item in service.reminders()]
+        return {'lists': lists, 'reminders': reminders}
+    except (PyiCloudFailedLoginException, PyiCloud2FARequiredException, PyiCloud2SARequiredException):
+        raise
     except Exception as exc:
-        if _is_missing_zone_error(exc):
-            log.info(t("icloud.no_reminders"), apple_id)
-            return {"lists": [], "reminders": []}
-        log.error(t("icloud.reminders_error"), apple_id, exc)
+        if not source_lists and _is_missing_zone_error(exc):
+            log.info(t('icloud.no_reminders'), apple_id)
+            return {'lists': [], 'reminders': []}
+        cause = t('backup.reminders_incomplete') if str(exc) == t('backup.reminders_incomplete') else type(exc).__name__
+        code = getattr(exc, 'code', None) or getattr(exc, 'status', None)
+        if isinstance(code, int):
+            cause += f' ({code})'
+        if failure_info is not None:
+            failure_info.update(cause=cause, detail=cause)
+        log.error(t('icloud.reminders_error'), apple_id, cause)
         return None
 
 
